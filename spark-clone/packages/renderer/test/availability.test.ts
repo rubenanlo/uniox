@@ -187,13 +187,21 @@ describe('parseAvailabilityAsk', () => {
       parseAvailabilityAsk(
         '```json\n{"asks": true, "durationMinutes": 50, "senderTimeZone": "America/New_York"}\n```',
       ),
-    ).toEqual({ asks: true, durationMinutes: 45, senderTimeZone: 'America/New_York' });
+    ).toEqual({
+      asks: true,
+      durationMinutes: 45,
+      senderTimeZone: 'America/New_York',
+      days: [],
+      topic: null,
+    });
     expect(
       parseAvailabilityAsk('{"asks": true, "durationMinutes": 999, "senderTimeZone": "Mars/Base"}'),
     ).toEqual({
       asks: true,
       durationMinutes: 30,
       senderTimeZone: null,
+      days: [],
+      topic: null,
     });
     expect(parseAvailabilityAsk('no idea').asks).toBe(false);
   });

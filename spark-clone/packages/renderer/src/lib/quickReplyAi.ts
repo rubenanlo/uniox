@@ -68,7 +68,7 @@ export async function replyIdeas(context: string): Promise<ReplyIdeas> {
     .complete(
       'Read the latest message in this thread, written to me. Reply with JSON only, no prose: ' +
         '{"summary": string, "suggestions": string[], "forwardTo": {"name": string, "email": string} | null, ' +
-        '"meetingMinutes": number | null}. ' +
+        '"meetingMinutes": number | null, "meetingDays": string[], "meetingTopic": string | null}. ' +
         'summary: one or two short sentences on what the sender wants from me, addressed to me ("Maya wants…"). ' +
         'suggestions: up to 3 distinct replies I might send, each a 2–5 word intent in my voice ' +
         '("Accept Tuesday", "Ask for the agenda", "Decline politely"); [] when no reply is needed. ' +
@@ -76,8 +76,14 @@ export async function replyIdeas(context: string): Promise<ReplyIdeas> {
         'invite itself, not by email); suggest only replies with something to say, else []. ' +
         'forwardTo: when the email asks me to forward or send something to a specific person whose ' +
         'address appears in the thread, that person; else null. meetingMinutes: when the email asks ' +
-        'me for my availability or to agree on a time to meet or talk, the meeting length it asks for ' +
-        '(30 when unstated); else null. Use the language of the email.',
+        'me for my availability, to agree on a time to meet or talk, or proposes talking or meeting ' +
+        '("let\'s talk about it on Friday"), the meeting length it asks for (30 when unstated); else null. ' +
+        'meetingDays: the days the email proposes or names for that meeting or talk, as YYYY-MM-DD, worked ' +
+        'out from the Date the latest message was sent ("Friday" is the first Friday after that date; ' +
+        '"next week" is that week\'s Monday to Friday; "tomorrow" the day after it was sent). Leave out ' +
+        'deadlines and dates that are not about when to meet; [] when none or no meeting. meetingTopic: ' +
+        'when there is a meeting, what it would be about in 3 to 8 words ("Observer status updates"); ' +
+        'else null. Use the language of the email.',
       context,
     );
   return parseReplyIdeas(raw);

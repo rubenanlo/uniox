@@ -1,10 +1,11 @@
 import type { Address, InviteInfo, MessageBodyPayload, MessageMeta } from '@app/shared';
-import { ArrowUp, CalendarCheck, Forward, Loader2, Sparkles, X } from 'lucide-react';
+import { ArrowUp, CalendarCheck, Forward, Loader2, NotebookPen, Sparkles, X } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { EditorContent, Extension, useEditor } from '@tiptap/react';
 import { cardAttachments, htmlNeedsRender, inviteAnswerLine, looksLikeMarkup, textToHtml } from '../../lib/quickReply';
 import { markupSource, messageVisibleText } from '../../lib/quickReplyAi';
+import { daysPhrase } from '../../lib/meetingDays';
 import { cn, hueOf, initials } from '../../lib/utils';
 import { Keycaps } from '../ui/Keycap';
 import { FileCard, SLOT_DRAG_TYPE, SlotCard, slotDay } from './Cards';
@@ -218,10 +219,104 @@ export function InviteNote({ chat }: { chat: ChatThread }) {
   );
 }
 
+const meetingDayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+const meetingLongDayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+const meetingTimeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+
+/** "Friday" within the week, else "Monday, December 14". */
+function meetingWhen(ms: number): string {
+  const days = (new Date(ms).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86_400_000;
+  if (days === 0) return 'today';
+  if (days === 1) return 'tomorrow';
+  return days < 7 ? `on ${new Intl.DateTimeFormat(undefined, { weekday: 'long' }).format(ms)}` : `on ${meetingLongDayFmt.format(ms)}`;
+}
+
+/** A meeting with the sender already planned: point to it instead of new times. */
+function PlannedMeeting({ chat }: { chat: ChatThread }) {
+  const { meeting, latest, writing, writeFromIntent, findOtherTimes, toggleMeetingNote } = chat;
+  if (!meeting) return null;
+  const m = meeting.meeting;
+  const who = firstName(latest?.from) || 'them';
+  const when = meetingWhen(m.startMs);
+  const at = meetingTimeFmt.format(m.startMs);
+  return (
+    <>
+      <p className="text-[14.5px] leading-normal">
+        You already meet {who} {when} at {at}. Bring this up there instead of finding a new time.
+      </p>
+      <div className="mt-2.5 flex flex-wrap items-stretch gap-2.5">
+        <div className="qr-card flex min-w-[172px] max-w-[260px] shrink-0 flex-col items-start px-3.5 py-2.5 text-left">
+          <span className="text-ink-muted flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.08em]">
+            <CalendarCheck size={11} /> {meetingDayFmt.format(m.startMs)}
+          </span>
+          <span className="text-ink mt-1 whitespace-nowrap text-[14.5px] font-semibold">
+            {meetingTimeFmt.format(m.startMs)} – {meetingTimeFmt.format(m.endMs)}
+          </span>
+          <span className="text-ink-muted mt-0.5 max-w-full truncate text-[12px]" title={m.title}>
+            {m.title}
+          </span>
+        </div>
+        <div className="qr-card flex min-w-[200px] max-w-[300px] flex-col items-start px-3.5 py-2.5 text-left">
+          <span className="text-ink-muted flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.08em]">
+            <NotebookPen size={11} /> To discuss
+          </span>
+          <span
+            className={cn(
+              'mt-1 text-[13.5px] font-semibold leading-snug',
+              meeting.noted ? 'text-ink' : 'text-ink-faint line-through',
+            )}
+          >
+            {meeting.topic}
+          </span>
+          <span className="text-ink-muted mt-0.5 text-[12px]">
+            {meeting.noted ? 'In this meeting’s prep on Home' : 'Not in the meeting’s prep'}
+          </span>
+        </div>
+      </div>
+      <div className="mt-2.5 flex flex-wrap gap-2">
+        <button
+          disabled={writing}
+          onClick={() =>
+            void writeFromIntent(
+              `Suggest we talk about it at our meeting ${when} at ${at} ("${m.title}") instead of setting up another call`,
+            )
+          }
+          className="qr-field hover:border-accent/40 h-[30px] rounded-full px-3 text-[12.5px] font-medium"
+        >
+          Reply: let’s cover it {when.replace(/^on /, '')}
+        </button>
+        <button
+          onClick={findOtherTimes}
+          className="qr-field hover:border-accent/40 h-[30px] rounded-full px-3 text-[12.5px] font-medium"
+        >
+          Find another time
+        </button>
+        <button
+          onClick={toggleMeetingNote}
+          className="text-ink-muted hover:text-ink h-[30px] rounded-full px-2 text-[12.5px] font-medium"
+        >
+          {meeting.noted ? 'Remove note' : 'Add note back'}
+        </button>
+      </div>
+    </>
+  );
+}
+
 /** Suggested times as cards to pick (or drag into the reply). */
 export function TimesNote({ chat }: { chat: ChatThread }) {
-  const { times, picks, togglePick } = chat;
+  const { times, picks, togglePick, meeting } = chat;
+  if (meeting) {
+    return (
+      <AiRow key="times-meeting" className="qr-msg-in">
+        <PlannedMeeting chat={chat} />
+      </AiRow>
+    );
+  }
   if (!times) return null;
+  const who =
+    times !== 'loading' && times !== 'none' && times.people.length
+      ? listNames(['You', ...times.people.map((p) => firstName(p))])
+      : null;
   return (
     <AiRow key={`times-${times === 'loading' ? 'loading' : 'done'}`} className="qr-msg-in">
       {times === 'loading' ? (
@@ -233,9 +328,9 @@ export function TimesNote({ chat }: { chat: ChatThread }) {
       ) : (
         <>
           <p className="text-[14.5px] leading-normal">
-            {times.people.length
-              ? `${listNames(['You', ...times.people.map((p) => firstName(p))])} are free at:`
-              : 'You’re free at:'}
+            {times.missedDays?.length
+              ? `${who ? 'Nothing suits everyone' : 'You have nothing free'} ${daysPhrase(times.missedDays)}. The closest open times:`
+              : `${who ? `${who} are` : 'You’re'} free${times.onDays?.length ? ` ${daysPhrase(times.onDays)}` : ''} at:`}
           </p>
           <div className="mt-2.5 flex flex-wrap gap-2.5">
             {times.slots.map((s) => (

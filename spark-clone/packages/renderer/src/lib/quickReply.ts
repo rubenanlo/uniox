@@ -202,11 +202,25 @@ export interface ReplyIdeas {
   forwardTo: Address | null;
   /** The email asks to find a time to meet: its length in minutes, else null. */
   meetingMinutes: number | null;
+  /**
+   * Days the email proposes for that meeting ("Friday", "next week"), as
+   * YYYY-MM-DD. Undefined on reads cached before this was asked for.
+   */
+  meetingDays?: string[];
+  /** What the meeting would be about, in a few words, for the meeting's prep notes. */
+  meetingTopic?: string | null;
 }
 
 /** Read the assistant's JSON leniently (it may add prose or a code fence). */
 export function parseReplyIdeas(raw: string): ReplyIdeas {
-  const none: ReplyIdeas = { summary: '', suggestions: [], forwardTo: null, meetingMinutes: null };
+  const none: ReplyIdeas = {
+    summary: '',
+    suggestions: [],
+    forwardTo: null,
+    meetingMinutes: null,
+    meetingDays: [],
+    meetingTopic: null,
+  };
   const json = raw.match(/\{[\s\S]*\}/)?.[0];
   if (!json) return { ...none, summary: raw.trim().slice(0, 600) };
   try {
@@ -228,7 +242,15 @@ export function parseReplyIdeas(raw: string): ReplyIdeas {
       v.meetingMinutes == null || !Number.isFinite(minutes)
         ? null
         : Math.min(240, Math.max(15, Math.round(minutes / 15) * 15));
-    return { summary, suggestions, forwardTo, meetingMinutes };
+    const meetingDays = Array.isArray(v.meetingDays)
+      ? v.meetingDays
+          .filter((d): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.trim()))
+          .map((d) => d.trim())
+          .slice(0, 7)
+      : [];
+    const meetingTopic =
+      typeof v.meetingTopic === 'string' && v.meetingTopic.trim() ? v.meetingTopic.trim().slice(0, 120) : null;
+    return { summary, suggestions, forwardTo, meetingMinutes, meetingDays, meetingTopic };
   } catch {
     return none;
   }

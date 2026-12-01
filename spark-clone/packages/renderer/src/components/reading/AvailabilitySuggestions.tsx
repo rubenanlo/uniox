@@ -1,5 +1,5 @@
 import type { MessageMeta } from '@app/shared';
-import { CalendarClock, CalendarDays, Globe2, Info, X } from 'lucide-react';
+import { CalendarCheck, CalendarClock, CalendarDays, Globe2, Info, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
@@ -27,6 +27,8 @@ import {
   type GroupSuggestion,
 } from '../../state/availability';
 import { useZonePrompt } from '../../state/contactZones';
+import { addMeetingNote, findMeetingWith, type ExistingMeeting } from '../../state/meetingNotes';
+import { daysPhrase, parseIsoDays } from '../../lib/meetingDays';
 import { TimesCalendar } from './TimesCalendar';
 import { useAccounts, useDelta } from '../../state/queries';
 import { Keycaps } from '../ui/Keycap';
@@ -136,17 +138,49 @@ export function AvailabilitySuggestions({ message }: { message: MessageMeta }) {
   const people = othersOn(message, own);
   const peopleKey = people.map((p) => p.email).join();
   const senderZone = ask?.senderTimeZone ?? null;
+  // The days the email names ("Let's talk on Friday"): times go there first.
+  const daysKey = (ask?.days ?? []).join();
   const compute = useCallback(
     () =>
       suggestGroupSlots(
         people,
         duration ?? 30,
         message.from && senderZone ? { [message.from.email.toLowerCase()]: senderZone } : {},
+        { days: parseIsoDays(ask?.days) },
       ),
     // people is derived from message + accounts; peopleKey stands in for it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [peopleKey, duration, senderZone, message.from],
+    [peopleKey, duration, senderZone, message.from, daysKey],
   );
+  // A meeting with the sender already planned: point to it (and note the
+  // topic for Home's meeting prep) instead of offering times. ⌘⇧A skips it.
+  const [plannedFor, setPlanned] = useState<{ id: string; meeting: ExistingMeeting } | null>(null);
+  const planned = plannedFor?.id === message.id ? plannedFor.meeting : null;
+  const [skipPlanned, setSkipPlanned] = useState(false);
+  useEffect(() => {
+    if (!ask?.asks || fromMe || !message.from) return;
+    let live = true;
+    const from = message.from;
+    void findMeetingWith([from.email], parseIsoDays(ask.days)).then((m) => {
+      if (!live || !m) return;
+      setPlanned({ id: message.id, meeting: m });
+      void addMeetingNote({
+        id: message.id,
+        threadId: message.threadId,
+        topic: ask.topic?.trim() || message.subject.replace(/^((re|fwd?|aw|rv)\s*:\s*)+/i, '').trim() || 'This email',
+        who: from.name || from.email,
+        email: from.email.toLowerCase(),
+        subject: message.subject,
+        savedAt: Date.now(),
+        eventId: m.eventId,
+        title: m.title,
+        startMs: m.startMs,
+      });
+    });
+    return () => {
+      live = false;
+    };
+  }, [ask, fromMe, message]);
   const load = useCallback(() => {
     if (!active) return;
     void Promise.all([compute(), loadAvailabilityPrefs()]).then(
@@ -172,7 +206,40 @@ export function AvailabilitySuggestions({ message }: { message: MessageMeta }) {
     rowRef.current?.querySelector<HTMLButtonElement>('[data-slot]')?.focus();
   }, [forceCount, slots]);
 
-  if (!active || dismissedAt === forceCount || !found || !slots) return null;
+  if (!active || dismissedAt === forceCount) return null;
+  if (planned && !skipPlanned && !forced) {
+    const who = (message.from?.name || message.from?.email || '').split(/[\s@]/)[0];
+    return (
+      <div
+        role="group"
+        aria-label="Meeting already planned"
+        className="border-hairline mx-4 mt-1 mb-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-dashed px-3 py-2"
+      >
+        <CalendarCheck size={14} className="text-ink-muted shrink-0" aria-hidden />
+        <span className="text-ink text-[12px]">
+          You already meet {who}{' '}
+          {new Date(planned.startMs).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })}{' '}
+          at {new Date(planned.startMs).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} (
+          {planned.title}). Noted for that meeting’s prep.
+        </span>
+        <span className="flex-1" />
+        <button
+          onClick={() => setSkipPlanned(true)}
+          className="border-hairline text-ink hover:border-accent hover:text-accent rounded-full border px-2.5 py-0.5 text-[12px] font-medium"
+        >
+          Find another time
+        </button>
+        <button
+          aria-label="Hide"
+          onClick={() => setDismissedAt(forceCount)}
+          className="text-ink-faint hover:text-ink rounded-md p-1"
+        >
+          <X size={13} />
+        </button>
+      </div>
+    );
+  }
+  if (!found || !slots) return null;
 
   /** Ask about people not yet confirmed, or (`all`) review everyone's zone. */
   const askZones = async (all = false) =>
@@ -218,7 +285,9 @@ export function AvailabilitySuggestions({ message }: { message: MessageMeta }) {
       className="border-hairline mx-4 mt-1 mb-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-dashed px-3 py-2"
     >
       <CalendarClock size={14} className="text-ink-muted shrink-0" aria-hidden />
-      <span className="text-ink-muted mr-1 text-[12px] font-semibold">You’re free</span>
+      <span className="text-ink-muted mr-1 text-[12px] font-semibold">
+        You’re free{found.onDays?.length ? ` ${daysPhrase(found.onDays)}` : ''}
+      </span>
       {slots.length === 0 && (
         <span className="text-ink-faint text-[12px]">
           {found.participants.length

@@ -130,7 +130,7 @@ export function ChatThreadView({ thread }: { thread: ThreadSummary }) {
   useEffect(() => {
     const el = scrollRef.current;
     if (el && atBottom.current) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
-  }, [ideas, times]);
+  }, [ideas, times, chat.meeting]);
 
   const onMenuPick = (pick: AiMenuPick) => {
     setMenu(false);

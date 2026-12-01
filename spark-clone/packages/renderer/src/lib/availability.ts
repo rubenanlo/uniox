@@ -29,6 +29,8 @@ const ASK_PATTERNS: RegExp[] = [
   /\b(find|set up|schedule|book|arrange) (a )?(time|call|meeting|slot)/i,
   /\b(hop|jump) on a (quick )?call\b/i,
   /\b(works?|suits?) (best )?for you\b/i,
+  /\b(let'?s|let us|we (can|could|should)) (have a (quick )?)?(talk|chat|meet|call|discuss|catch up|speak|connect)\b/i,
+  /\bhablamos\b|\bnos (vemos|llamamos)\b/i,
   /\bdisponib(le|ilidad)\b/i,
   /\bcu[aá]ndo (puedes|podr[ií]as|te viene)/i,
   /\bqu[eé] (d[ií]a|hora) te (viene|va)/i,
@@ -282,6 +284,10 @@ export interface AvailabilityAsk {
   asks: boolean;
   durationMinutes: number;
   senderTimeZone: string | null;
+  /** Days the email proposes for the meeting, as YYYY-MM-DD ([] when none). */
+  days: string[];
+  /** What the meeting would be about, in a few words. */
+  topic: string | null;
 }
 
 /**
@@ -293,6 +299,8 @@ export function parseAvailabilityAsk(raw: string): AvailabilityAsk {
     asks: false,
     durationMinutes: DEFAULT_DURATION_MIN,
     senderTimeZone: null,
+    days: [],
+    topic: null,
   };
   const json = raw.match(/\{[\s\S]*\}/)?.[0];
   if (!json) return none;
@@ -310,6 +318,13 @@ export function parseAvailabilityAsk(raw: string): AvailabilityAsk {
           ? Math.round(dur / 15) * 15
           : DEFAULT_DURATION_MIN,
       senderTimeZone: tz,
+      days: Array.isArray(v.days)
+        ? v.days
+            .filter((d): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.trim()))
+            .map((d) => d.trim())
+            .slice(0, 7)
+        : [],
+      topic: typeof v.topic === 'string' && v.topic.trim() ? v.topic.trim().slice(0, 120) : null,
     };
   } catch {
     return none;

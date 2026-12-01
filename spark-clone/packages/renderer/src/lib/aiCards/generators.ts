@@ -1,5 +1,6 @@
 import type { CalendarEvent, KanbanCard, ThreadSummary } from '@app/shared';
 import { useKanban } from '../../state/kanban';
+import { loadMeetingNotes, notesForEvent, type MeetingNote } from '../../state/meetingNotes';
 import { api } from '../api';
 import type {
   MeetingPrep,
@@ -251,7 +252,12 @@ export async function makeMeetingsCard(): Promise<MeetingsCard> {
   const board = useKanban.getState().configured ? await loadBoard().catch(() => null) : null;
   const tasks = board ? board.columns.flatMap((c) => c.cards) : [];
 
-  const packs = await Promise.all(meetings.map((e) => gatherMeeting(e, mine, tasks, now)));
+  const saved = await loadMeetingNotes();
+  const packs = await Promise.all(
+    meetings.map((e) =>
+      gatherMeeting(e, mine, tasks, now, notesForEvent(saved, { eventId: e.id, title: e.title, startMs: e.startMs })),
+    ),
+  );
 
   const out = await askJson<{
     meetings?: { id: string; about: string; open: string; bring: string }[];
@@ -260,6 +266,7 @@ export async function makeMeetingsCard(): Promise<MeetingsCard> {
       '- about: what the meeting is about, from the invite and the related email\n' +
       '- open: what is still open or unanswered that touches me\n' +
       '- bring: what I should bring, check or decide beforehand\n' +
+      'When a meeting lists "To discuss" topics I saved from email, make sure open and bring cover them.\n' +
       'If there is not enough context, say so briefly instead of guessing.\n' +
       'Return {"meetings":[{"id":"m0","about":"","open":"","bring":""}]}\n\n' +
       packs.map((p, i) => `=== [m${i}] ${p.context}`).join('\n\n'),
@@ -285,6 +292,7 @@ async function gatherMeeting(
   mine: Set<string>,
   tasks: KanbanCard[],
   now: number,
+  notes: MeetingNote[] = [],
 ): Promise<{ prep: Omit<MeetingPrep, 'about' | 'open' | 'bring'>; context: string }> {
   const attendees = (e.attendees ?? []).filter((a) => !mine.has(a.email.toLowerCase()));
   const recent = (t: ThreadSummary) => now - t.lastMessageDate < PREP_LOOKBACK_MS;
@@ -369,6 +377,9 @@ async function gatherMeeting(
     `${e.title} · ${clock(e.startMs)}–${clock(e.endMs)}\n` +
     `Attendees: ${people.map((p) => p.name).join(', ') || 'none listed'}\n` +
     (description ? `Invite description: ${description}\n` : '') +
+    (notes.length
+      ? `To discuss (topics I saved from email): ${notes.map((n) => `${n.topic} (raised by ${n.who} in "${n.subject}")`).join('; ')}\n`
+      : '') +
     (excerpts.length ? `\n${excerpts.join('\n\n')}` : '\n(No related email found.)') +
     ([...resources.values()].some((r) => r.kind === 'task')
       ? `\nRelated Notion tasks: ${[...resources.values()]
