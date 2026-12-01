@@ -7,9 +7,11 @@ import {
   KanbanSquare,
   Link2,
   Mail,
+  NotebookPen,
   Presentation,
   RotateCw,
   Video,
+  X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
@@ -22,6 +24,7 @@ import { useAiCards, useTodayCards } from '../../state/aiCards';
 import type { MeetingPrep, NewsCard, ResourceKind } from '../../lib/aiCards/types';
 import { ago, clock, newsLabel } from '../../lib/aiCards/util';
 import { AiBadge } from './AiCards';
+import { useMeetingNotes } from '../../state/meetingNotes';
 
 function openExternal(url: string) {
   window.open(url, '_blank', 'noopener');
@@ -130,6 +133,38 @@ function shortWhen(at: number): string {
   return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 }
 
+/** Topics saved from email for this meeting ("Let's talk about it on Friday"). */
+function ToDiscuss({ prep }: { prep: MeetingPrep }) {
+  const { notes, remove } = useMeetingNotes({ eventId: prep.eventId, title: prep.title, startMs: prep.startMs });
+  if (!notes.length) return null;
+  return (
+    <Section title="To discuss">
+      {notes.map((n) => (
+        <div key={n.id} className="ai-tile group mb-1.5 flex w-full items-center gap-3 rounded-xl px-2.5 py-2">
+          <span className="bg-accent/12 text-accent flex h-7 w-7 shrink-0 items-center justify-center rounded-md">
+            <NotebookPen size={14} />
+          </span>
+          <button onClick={() => openThread(n.threadId)} className="min-w-0 flex-1 text-left">
+            <span className="text-ink block text-[13px] font-medium">{n.topic}</span>
+            <span className="text-ink-faint block truncate text-[11px]">
+              <Mail size={10} className="mr-1 inline" />
+              {n.who.split(/[\s@]/)[0]} · {n.subject}
+            </span>
+          </button>
+          <button
+            onClick={() => remove(n.id)}
+            aria-label={`Remove "${n.topic}"`}
+            title="Remove"
+            className="text-ink-faint hover:text-ink shrink-0 opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
+          >
+            <X size={13} />
+          </button>
+        </div>
+      ))}
+    </Section>
+  );
+}
+
 function PrepPanel({ prep, madeAt }: { prep: MeetingPrep; madeAt: number }) {
   const run = useAiCards((s) => s.run);
   const running = useAiCards((s) => !!s.running.meetings);
@@ -197,6 +232,7 @@ function PrepPanel({ prep, madeAt }: { prep: MeetingPrep; madeAt: number }) {
           </div>
         </Section>
       )}
+      <ToDiscuss prep={prep} />
       {prep.people.length > 0 && (
         <Section title="Who you’ll see">
           {prep.people

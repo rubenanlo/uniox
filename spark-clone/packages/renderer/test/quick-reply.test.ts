@@ -107,6 +107,8 @@ describe('parseReplyIdeas', () => {
       suggestions: ['Accept Tuesday', 'Propose times', 'Ask for agenda'],
       forwardTo: { name: 'Antonio', email: 'antonio@x.com' },
       meetingMinutes: null,
+      meetingDays: [],
+      meetingTopic: null,
     });
   });
   it('rounds the meeting length to 15 minutes', () => {

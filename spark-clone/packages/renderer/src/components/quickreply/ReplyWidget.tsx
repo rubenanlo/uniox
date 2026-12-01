@@ -119,7 +119,7 @@ export function ReplyWidget({
   useEffect(() => {
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.length, ideas, times, notes.length, outgoing.length, forwarding]);
+  }, [messages.length, ideas, times, chat.meeting, notes.length, outgoing.length, forwarding]);
 
   // A reply typed in Notification Center goes out once the thread, accounts and signatures are in.
   useEffect(() => {

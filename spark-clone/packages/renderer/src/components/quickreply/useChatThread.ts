@@ -30,6 +30,8 @@ import { normalizeSignatureHtml, signatureBlock, signatureText } from '../../lib
 import { useAssistant } from '../../state/assistant';
 import { detectAvailabilityAsk, othersOn, suggestGroupSlots } from '../../state/availability';
 import { useDelta } from '../../state/queries';
+import { addMeetingNote, findMeetingWith, removeMeetingNote, type ExistingMeeting } from '../../state/meetingNotes';
+import { mentionedMeetingDays, parseIsoDays } from '../../lib/meetingDays';
 import type { AiMenuPick } from './AiMenu';
 
 /** Time cards offered in the chat. */
@@ -56,7 +58,26 @@ export interface ChatOutgoing {
 /** Text squeezed down for matching a sent reply against the copy that syncs back. */
 const squeeze = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
-export type ChatTimes = { slots: GroupSlot[]; people: Participant[] } | 'loading' | 'none' | null;
+export type ChatTimes =
+  | {
+      slots: GroupSlot[];
+      people: Participant[];
+      /** The days the email named, when the times are on them. */
+      onDays?: number[];
+      /** The days the email named, when nothing fit on them. */
+      missedDays?: number[];
+    }
+  | 'loading'
+  | 'none'
+  | null;
+
+/** A meeting with the sender already on the calendar, and the topic noted on it. */
+export interface ChatMeeting {
+  meeting: ExistingMeeting;
+  topic: string;
+  /** The note saved for Home's meeting prep (null once removed). */
+  noted: boolean;
+}
 
 export interface LoadedThread {
   msgs: MessageMeta[];
@@ -108,6 +129,7 @@ export function useChatThread(
   const [ready, setReady] = useState({ own: false, sigs: false });
   const [ideas, setIdeas] = useState<ReplyIdeas | 'loading' | 'error' | 'skipped' | null>(null);
   const [times, setTimes] = useState<ChatTimes>(null);
+  const [meeting, setMeeting] = useState<ChatMeeting | null>(null);
   const [picks, setPicks] = useState<GroupSlot[]>([]);
   const [notes, setNotes] = useState<ChatNote[]>([]);
   const [outgoing, setOutgoing] = useState<ChatOutgoing[]>([]);
@@ -181,20 +203,82 @@ export function useChatThread(
 
   /** Times were asked for already (by the keyword check, the assistant or the rail). */
   const timesStarted = useRef(false);
-  const loadTimes = useCallback(
-    async (durationMin: number, senderZone: string | null) => {
+  /** The last ask, so "Find another time" can look for slots after a meeting was found. */
+  const lastAsk = useRef<{ durationMin: number; senderZone: string | null; days: number[] }>({
+    durationMin: 30,
+    senderZone: null,
+    days: [],
+  });
+  const findSlots = useCallback(
+    async (durationMin: number, senderZone: string | null, days: number[]) => {
       if (!latest) return;
-      timesStarted.current = true;
       setTimes('loading');
       try {
         const hints = senderZone && latest.from ? { [latest.from.email.toLowerCase()]: senderZone } : {};
-        const s = await suggestGroupSlots(others, durationMin, hints);
-        setTimes(s.slots.length ? { slots: s.slots.slice(0, SLOT_CARDS), people: s.participants } : 'none');
+        const s = await suggestGroupSlots(others, durationMin, hints, { days });
+        setTimes(
+          s.slots.length
+            ? {
+                slots: s.slots.slice(0, SLOT_CARDS),
+                people: s.participants,
+                onDays: s.onDays,
+                missedDays: s.missedDays,
+              }
+            : 'none',
+        );
       } catch {
         setTimes('none');
       }
     },
     [latest, others],
+  );
+  /**
+   * The email wants to meet: first look for a meeting with the sender that's
+   * already planned (then point to it and note the topic on it), else offer
+   * times, on the days the email named when it named any.
+   */
+  const loadTimes = useCallback(
+    async (
+      durationMin: number,
+      senderZone: string | null,
+      ask: { days?: number[]; topic?: string | null; checkMeeting?: boolean } = {},
+    ) => {
+      if (!latest) return;
+      timesStarted.current = true;
+      const days = ask.days ?? [];
+      lastAsk.current = { durationMin, senderZone, days };
+      const sender = latest.from?.email;
+      if (ask.checkMeeting !== false && sender) {
+        setTimes('loading');
+        const found = await findMeetingWith([sender], days).catch(() => null);
+        if (found) {
+          const topic = ask.topic?.trim() || latest.subject.replace(/^((re|fwd?|aw|rv)\s*:\s*)+/i, '').trim() || 'This email';
+          setTimes(null);
+          setMeeting({ meeting: found, topic, noted: true });
+          void addMeetingNote({
+            id: latest.id,
+            threadId: latest.threadId,
+            topic,
+            who: latest.from?.name || sender,
+            email: sender.toLowerCase(),
+            subject: latest.subject,
+            savedAt: Date.now(),
+            eventId: found.eventId,
+            title: found.title,
+            startMs: found.startMs,
+          });
+          return;
+        }
+      }
+      await findSlots(durationMin, senderZone, days);
+    },
+    [latest, findSlots],
+  );
+
+  /** Days the email names, read from its text (when the assistant's read didn't say). */
+  const daysInText = useCallback(
+    () => (latest ? mentionedMeetingDays(messageVisibleText(latestBody, latest.snippet), latest.date) : []),
+    [latest, latestBody],
   );
 
   // An email asking when you're free gets time cards straight away.
@@ -203,7 +287,9 @@ export function useChatThread(
     if (!latest || !latestBody || timesFor.current === latest.id) return;
     timesFor.current = latest.id;
     void detectAvailabilityAsk(latest).then((ask) => {
-      if (ask.asks && !timesStarted.current) void loadTimes(ask.durationMinutes, ask.senderTimeZone);
+      if (ask.asks && !timesStarted.current) {
+        void loadTimes(ask.durationMinutes, ask.senderTimeZone, { days: parseIsoDays(ask.days), topic: ask.topic });
+      }
     });
   }, [latest, latestBody, loadTimes]);
 
@@ -230,7 +316,11 @@ export function useChatThread(
           if (ideasFor.current !== id) return;
           setIdeas(r);
           // The assistant spotted a meeting ask the keyword check missed.
-          if (r.meetingMinutes && !timesStarted.current) void loadTimes(r.meetingMinutes, null);
+          if (r.meetingMinutes && !timesStarted.current) {
+            // Reads cached before days were asked for: read them from the text.
+            const days = r.meetingDays ? parseIsoDays(r.meetingDays) : daysInText();
+            void loadTimes(r.meetingMinutes, null, { days, topic: r.meetingTopic });
+          }
         },
         () => ideasFor.current === id && setIdeas('error'),
       );
@@ -244,7 +334,7 @@ export function useChatThread(
       },
       () => void read(),
     );
-  }, [latest, latestBody, configured, context, loadTimes, answerOnly, latestMine]);
+  }, [latest, latestBody, configured, context, loadTimes, daysInText, answerOnly, latestMine]);
 
   const people = times && typeof times === 'object' ? times.people : [];
   const timeLines = picks.map((s) => `• ${formatSlotForPeople(s, people)}`);
@@ -389,7 +479,35 @@ export function useChatThread(
 
   const showTimes = () => {
     if (times && times !== 'none') return;
-    void loadTimes(30, null);
+    setMeeting(null);
+    void loadTimes(30, null, { days: daysInText(), checkMeeting: false });
+  };
+
+  /** Skip the planned meeting and offer new times after all (the note stays unless removed). */
+  const findOtherTimes = () => {
+    setMeeting(null);
+    const a = lastAsk.current;
+    void findSlots(a.durationMin, a.senderZone, a.days);
+  };
+
+  /** Take the topic off (or back onto) the planned meeting's prep notes. */
+  const toggleMeetingNote = () => {
+    if (!meeting || !latest) return;
+    const noted = !meeting.noted;
+    setMeeting({ ...meeting, noted });
+    if (!noted) return void removeMeetingNote(latest.id);
+    void addMeetingNote({
+      id: latest.id,
+      threadId: latest.threadId,
+      topic: meeting.topic,
+      who: latest.from?.name || latest.from?.email || '',
+      email: (latest.from?.email ?? '').toLowerCase(),
+      subject: latest.subject,
+      savedAt: Date.now(),
+      eventId: meeting.meeting.eventId,
+      title: meeting.meeting.title,
+      startMs: meeting.meeting.startMs,
+    });
   };
 
   const ideasReady = ideas && typeof ideas === 'object' ? ideas : null;
@@ -418,6 +536,9 @@ export function useChatThread(
     ideasReady,
     aiPhase,
     times,
+    meeting,
+    findOtherTimes,
+    toggleMeetingNote,
     people,
     picks,
     togglePick,

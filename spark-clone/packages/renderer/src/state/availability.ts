@@ -21,6 +21,7 @@ import {
   offHoursNote,
   parseAvailabilityAsk,
   parseZoneGuesses,
+  SLOT_COUNT,
   templateGroupReply,
   timesBlock,
   type AvailabilityAsk,
@@ -32,6 +33,7 @@ import { stripHtml } from '../lib/assistantContext';
 import { getComposerRecipients, replaceDraftParagraph } from '../lib/composerBridge';
 import { askForZones, loadContactZones, myZone, type ZoneQuestion } from './contactZones';
 import { expandEvent } from '../lib/rrule';
+import { isoDay, mentionedMeetingDays } from '../lib/meetingDays';
 import { useAssistant } from './assistant';
 import { useUi } from './store';
 
@@ -110,6 +112,8 @@ const NOT_ASKED: AvailabilityAsk = {
   asks: false,
   durationMinutes: DEFAULT_DURATION_MIN,
   senderTimeZone: null,
+  days: [],
+  topic: null,
 };
 
 /** One detection per message per session: opening an email twice costs nothing. */
@@ -131,17 +135,24 @@ export function detectAvailabilityAsk(message: MessageMeta): Promise<Availabilit
       return NOT_ASKED;
     }
     if (!looksLikeAvailabilityAsk(`${message.subject}\n${text}`)) return NOT_ASKED;
-    if (!useAssistant.getState().configured) return { ...NOT_ASKED, asks: true };
+    // Without the assistant, read the days from plain phrases ("on Friday").
+    if (!useAssistant.getState().configured) {
+      return { ...NOT_ASKED, asks: true, days: mentionedMeetingDays(text, message.date).map(isoDay) };
+    }
     try {
       const raw = await useAssistant
         .getState()
         .complete(
-          'Does this email ask me (the recipient) for my availability, or ask me to propose or ' +
-            'agree on a time to meet or talk? Reply with JSON only, no prose: ' +
-            '{"asks": boolean, "durationMinutes": number | null, "senderTimeZone": string | null}. ' +
+          'Does this email ask me (the recipient) for my availability, ask me to propose or ' +
+            'agree on a time to meet or talk, or propose talking or meeting? Reply with JSON only, no prose: ' +
+            '{"asks": boolean, "durationMinutes": number | null, "senderTimeZone": string | null, ' +
+            '"days": string[], "topic": string | null}. ' +
             'durationMinutes: the meeting length the email asks for, else null. senderTimeZone: an ' +
             "IANA zone (e.g. America/New_York) only when the email states or clearly implies the sender's " +
-            'time zone or city, else null.',
+            'time zone or city, else null. days: the days the email proposes or names for the meeting, ' +
+            'as YYYY-MM-DD worked out from the date it was sent ("Friday" is the first Friday after it; ' +
+            '"next week" is that week\'s Monday to Friday); leave out deadlines and other dates; [] when ' +
+            'none. topic: what the meeting would be about in 3 to 8 words, else null.',
           `Email from ${message.from?.name || message.from?.email || 'unknown'}, sent ${new Date(
             message.date,
           ).toISOString()}, subject "${message.subject}":\n\n${text}`,
@@ -169,6 +180,10 @@ export interface GroupSuggestion {
   unconfirmed: Participant[];
   /** What the calendar picker draws. */
   grid: AvailabilityGrid;
+  /** The days the email named, when the times were found on them. */
+  onDays?: number[];
+  /** The days the email named, when nothing fit on them and the usual days were used. */
+  missedDays?: number[];
 }
 
 /** How far ahead the calendar picker reaches. */
@@ -197,15 +212,29 @@ export async function suggestGroupSlots(
   people: Address[],
   durationMin: number,
   hints: Record<string, string | null> = {},
+  opts: {
+    /**
+     * Local midnights of the days the email names ("on Friday"). Times are
+     * looked for on those first, whatever the Settings weekdays say; the
+     * usual days only stand in when nothing fits on them.
+     */
+    days?: number[];
+  } = {},
 ): Promise<GroupSuggestion> {
   const prefs = await loadAvailabilityPrefs();
-  const days = nextMeetingDays(Date.now(), prefs.weekdays);
+  const now = Date.now();
+  const today = new Date(new Date(now).setHours(0, 0, 0, 0)).getTime();
+  const named = (opts.days ?? []).filter((d) => d >= today);
+  const usual = nextMeetingDays(now, prefs.weekdays);
+  // "Next week" names five days: keep the Settings weekdays among them when there are any.
+  const preferred = named.length > 1 ? named.filter((d) => prefs.weekdays.includes(new Date(d).getDay())) : [];
+  const days = named.length ? (preferred.length ? preferred : named) : usual;
   // Same weekdays a week later, used only when the coming days don't fit everyone.
-  const laterDays = days.map((d) => addLocalDays(d, 7));
+  const laterDays = named.length ? [] : days.map((d) => addLocalDays(d, 7));
   // The calendar picker scrolls through today and the next three weeks.
   const firstDay = new Date(new Date().setHours(0, 0, 0, 0)).getTime();
   const calendarDays = Array.from({ length: CALENDAR_DAYS }, (_, i) => addLocalDays(firstDay, i));
-  const range = daysRange([...calendarDays, ...days, ...laterDays].sort((a, b) => a - b));
+  const range = daysRange([...calendarDays, ...days, ...usual, ...usual.map((d) => addLocalDays(d, 7))].sort((a, b) => a - b));
   const emails = people.map((p) => p.email.toLowerCase());
   const [events, freeBusy, saved] = await Promise.all([
     api.query('calendar:busy', range),
@@ -244,21 +273,33 @@ export async function suggestGroupSlots(
   const expanded = events.flatMap((e) => expandEvent(e, range.startMs, range.endMs));
   const grid: AvailabilityGrid = {
     days: calendarDays,
-    chosenDays: [...days, ...laterDays],
+    chosenDays: named.length ? days : [...days, ...laterDays],
     myBusy: busyIntervals(expanded),
     startHour: prefs.startMinutes / 60,
     endHour: prefs.endMinutes / 60,
     durationMin,
   };
-  const slots = findGroupSlots({
-    days,
-    busy: grid.myBusy,
-    startHour: grid.startHour,
-    endHour: grid.endHour,
-    durationMin,
-    participants,
-    laterDays,
-  });
+  const find = (d: number[], later: number[]) =>
+    findGroupSlots({
+      days: d,
+      busy: grid.myBusy,
+      startHour: grid.startHour,
+      endHour: grid.endHour,
+      durationMin,
+      participants,
+      laterDays: later,
+      // Today can be named ("can we talk today?"): nothing already past.
+      notBefore: now + 30 * 60_000,
+      // One named day may hold all three times.
+      maxPerDay: d.length === 1 ? SLOT_COUNT : 2,
+    });
+  if (named.length) {
+    const onNamed = find(days, []);
+    if (onNamed.length) return { slots: onNamed, participants, unconfirmed, grid, onDays: days };
+    const fallback = find(usual, usual.map((d) => addLocalDays(d, 7)));
+    return { slots: fallback, participants, unconfirmed, grid, missedDays: days };
+  }
+  const slots = find(days, laterDays);
   return { slots, participants, unconfirmed, grid };
 }
 
