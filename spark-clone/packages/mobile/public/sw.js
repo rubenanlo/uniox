@@ -1,4 +1,5 @@
 /* Uniox service worker: app-shell cache (offline launch) and Web Push. */
+/* global Response */
 const CACHE = 'uniox-shell-v1';
 // Holds the thread a tapped notification should open, until the app reads it.
 const OPEN = 'uniox-open';
