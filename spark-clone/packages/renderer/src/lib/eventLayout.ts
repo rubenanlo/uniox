@@ -28,11 +28,10 @@ export function packLanes(
   const out: LanePlacement[] = [];
   for (const event of sorted) {
     if (event.endMs <= rowStart || event.startMs >= rowEnd) continue;
-    const startCol = Math.min(
-      cols - 1,
-      Math.max(0, Math.floor((startOfDay(event.startMs) - rowStart) / DAY_MS)),
-    );
-    const endCol = Math.min(cols, Math.ceil((event.endMs - rowStart) / DAY_MS));
+    // Day indexes are rounded: across a DST change a day is 23 or 25 h long.
+    const dayIndex = (ms: number) => Math.round((startOfDay(ms) - rowStart) / DAY_MS);
+    const startCol = Math.min(cols - 1, Math.max(0, dayIndex(event.startMs)));
+    const endCol = Math.min(cols, dayIndex(event.endMs - 1) + 1);
     const span = Math.max(1, endCol - startCol);
     let lane = laneEnds.findIndex((end) => end <= startCol);
     if (lane === -1) {

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { Calendar, CalendarEvent } from '@app/shared';
 import {
-  DAY_MS,
+  addDays,
   isSameMonth,
   isToday,
   monthGrid,
@@ -111,8 +111,8 @@ export function MonthView() {
   const openDetails = useCalendar((s) => s.openDetails);
   const openForm = useCalendar((s) => s.openForm);
 
-  const { days, gridStart } = useMemo(() => monthGrid(anchor), [anchor]);
-  const events = useVisibleEvents(gridStart, gridStart + 42 * DAY_MS);
+  const { days, gridStart, gridEnd } = useMemo(() => monthGrid(anchor), [anchor]);
+  const events = useVisibleEvents(gridStart, gridEnd);
 
   const { spanning, timed } = useMemo(() => {
     const spanning: CalendarEvent[] = [];
@@ -122,8 +122,8 @@ export function MonthView() {
   }, [events]);
 
   const holidays = useMemo(
-    () => holidaysIn(events, gridStart, gridStart + 42 * DAY_MS),
-    [events, gridStart],
+    () => holidaysIn(events, gridStart, gridEnd),
+    [events, gridStart, gridEnd],
   );
 
   const [moreOpen, setMoreOpen] = useState<number | null>(null);
@@ -142,7 +142,7 @@ export function MonthView() {
         {Array.from({ length: 6 }, (_, w) => {
           const weekDays = days.slice(w * 7, w * 7 + 7);
           const rowStart = weekDays[0]!;
-          const rowEnd = rowStart + 7 * DAY_MS;
+          const rowEnd = addDays(rowStart, 7);
           const placements = packLanes(spanning, rowStart, rowEnd);
           const rowLanes = Math.min(
             MAX_LANES,
