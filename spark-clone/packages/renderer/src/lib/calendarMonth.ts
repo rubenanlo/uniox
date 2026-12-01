@@ -25,12 +25,19 @@ export function monthLabel(anchorMs: number): string {
   return new Date(anchorMs).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 }
 
-/** The 42-day (6×7) grid whose first cell is the Sunday on/before the 1st. */
+/**
+ * The 42-day (6×7) grid whose first cell is the Sunday on/before the 1st.
+ * Steps by calendar day, not by 24 h: a fixed 24 h step lands twice on the
+ * day clocks go back (25 h long), which repeats that date, pushes every later
+ * date one column right and leaves a duplicate React key behind.
+ */
 export function monthGrid(anchorMs: number): { days: number[]; gridStart: number; gridEnd: number } {
-  const first = startOfMonth(anchorMs);
-  const gridStart = first - new Date(first).getDay() * DAY_MS;
-  const days = Array.from({ length: 42 }, (_, i) => startOfDay(gridStart + i * DAY_MS));
-  return { days, gridStart: days[0]!, gridEnd: days[41]! + DAY_MS };
+  const first = new Date(startOfMonth(anchorMs));
+  const y = first.getFullYear();
+  const m = first.getMonth();
+  const lead = first.getDay();
+  const days = Array.from({ length: 42 }, (_, i) => new Date(y, m, 1 - lead + i).getTime());
+  return { days, gridStart: days[0]!, gridEnd: new Date(y, m, 1 - lead + 42).getTime() };
 }
 
 export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
