@@ -43,6 +43,8 @@ export function ProposeTime({
 }) {
   const { api, showToast } = useStore();
   const durH = Math.min(4, Math.max(0.5, (invite.endMs - invite.startMs) / 3_600_000 || 1));
+  // Fresh "now" on each render is intended: the picker never shows past slots.
+  // eslint-disable-next-line react-hooks/purity
   const nowMs = Date.now();
   const today = startOfDay(nowMs);
   const firstWorkday = (() => {

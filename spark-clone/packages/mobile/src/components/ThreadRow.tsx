@@ -143,6 +143,8 @@ export function ThreadRow({
   };
 
   const left = Math.max(0, -dx);
+  // Row width is read live while dragging; it only changes with the layout.
+  // eslint-disable-next-line react-hooks/refs
   const armed = left >= fullAt();
   const readArmed = dx >= READ_AT;
   const reveal = Math.min(1, left / 70);

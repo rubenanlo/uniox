@@ -15,6 +15,15 @@ const CLEARABLE = new Set(['newsletters', 'notifications', 'promotions']);
  * underlined phrase runs that request (AI tokens are only spent on a tap);
  * typing goes to the full Assistant page.
  */
+// A tappable word inside the assistant's sentence.
+function W({ children, run }: { children: ReactNode; run: () => void }) {
+  return (
+    <button className="w" onClick={run}>
+      {children}
+    </button>
+  );
+}
+
 export function AskSheet({
   thread,
   onClose,
@@ -71,11 +80,6 @@ export function AskSheet({
       ),
     });
 
-  const W = ({ children, run }: { children: ReactNode; run: () => void }) => (
-    <button className="w" onClick={run}>
-      {children}
-    </button>
-  );
   const subj = thread ? `“${thread.subject || '(no subject)'}”` : '';
 
   return createPortal(

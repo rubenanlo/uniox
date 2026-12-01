@@ -100,6 +100,8 @@ export function markupToText(src: string, keepNewlines = false): string {
   s = decodeEntities(s).replace(/\u00a0/g, ' ');
   // Each run of block edges (plus any <br>s beside them) becomes one break,
   // or a blank line when a paragraph edge or two <br>s are in it.
+  // \u0001/\u0002 are the block-edge sentinels inserted above.
+  // eslint-disable-next-line no-control-regex
   s = s.replace(/[ \t\n]*[\u0001\u0002][\u0001\u0002 \t\n]*/g, (run) => {
     const brs = (run.match(/\n/g) ?? []).length;
     return run.includes(HARD) || brs >= 2 ? '\n\n' : '\n';

@@ -132,6 +132,7 @@ function InboxMain() {
   const known = accounts.map((a) => a.id).join(',');
   useEffect(() => {
     if (!accounts.length) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- prune removed accounts once per change
     setAccts((s) => {
       const next = new Set([...s].filter((id) => accounts.some((a) => a.id === id)));
       return next.size === accounts.length ? new Set() : next;
@@ -199,6 +200,7 @@ function InboxMain() {
   const inviteCands = personal.filter((t) => t.category === 'invites' && !priority.includes(t));
   const invites = inviteCands.filter((t) => {
     const i = inviteInfo[t.id];
+    // eslint-disable-next-line react-hooks/purity -- past invites drop off on the next render
     return !!i && !!i.eventId && !i.myAnswer && i.endMs > Date.now();
   });
   const others = personal.filter(
