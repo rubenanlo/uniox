@@ -123,6 +123,8 @@ export class QuickReplyWindow {
       return;
     }
     this.backdrops.sync(rects, win.getBounds());
+    // Control Center's look: the whole screen behind the island blurs too.
+    this.backdrops.blurScreen(rects.length ? win.getBounds() : null);
   }
 
   /**

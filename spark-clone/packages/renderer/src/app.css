@@ -1000,6 +1000,47 @@ html.dark[data-glass='liquid'] .qr-glass {
 html[data-glass='liquid'] .qr-tint {
   display: none;
 }
+/* ⌥⌘N list, Control Center style (2026-12-02): one thick sheet of glass
+   with rounder corners (macOS draws the bending edge to match), and the
+   selected email as a bright capsule inside it instead of a flat band. The
+   capsule is CSS, not a second glass view: glass on glass reads muddy and a
+   native view would trail behind ↑/↓. */
+html[data-island='frosted'] .qr-list {
+  border-radius: 32px;
+  padding-top: 10px;
+  padding-bottom: 14px;
+}
+html[data-island='frosted'] .qr-list .qr-row {
+  margin-inline: 10px;
+  width: calc(100% - 20px);
+  padding-inline: 12px;
+  border-radius: 999px;
+  transition: background-color 120ms ease-out, box-shadow 120ms ease-out;
+}
+html[data-island='frosted'] .qr-list .qr-row[data-active='true'] {
+  background: rgb(255 255 255 / 0.5);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.85),
+    inset 0 -1px 0 rgb(255 255 255 / 0.25),
+    0 0 0 0.5px rgb(255 255 255 / 0.6),
+    0 6px 18px -10px rgb(0 0 0 / 0.25);
+}
+html.dark[data-island='frosted'] .qr-list .qr-row[data-active='true'] {
+  background: rgb(255 255 255 / 0.13);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    inset 0 -1px 0 rgb(255 255 255 / 0.06),
+    0 0 0 0.5px rgb(255 255 255 / 0.16),
+    0 6px 18px -10px rgb(0 0 0 / 0.5);
+}
+html[data-island='frosted'] .qr-list .qr-selbar {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-island='frosted'] .qr-list .qr-row {
+    transition: none;
+  }
+}
 /* The theme-coloured haze inside the glass (violet / azure / aqua corners). */
 .qr-tint {
   position: absolute;

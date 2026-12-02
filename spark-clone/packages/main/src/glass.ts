@@ -69,6 +69,12 @@ export class GlassBackdrops {
   private readonly glassIds = new WeakMap<BrowserWindow, number>();
   /** Settings → Transparency behind at Clear: the clear variant, with no frost of its own. */
   private clear = false;
+  /**
+   * The whole screen behind the island, blurred (Control Center's look): one
+   * screen-sized vibrancy window just below the panels' glass, so their glass
+   * edge bends the blurred screen. Only while the island is open.
+   */
+  private screenBlur: BrowserWindow | null = null;
 
   /** True when panels sit on real Liquid Glass (the page then drops its own fill). */
   get liquid(): boolean {
@@ -133,6 +139,24 @@ export class GlassBackdrops {
     }
   }
 
+  /** Blur the whole screen area `bounds` behind the panels (null: none). */
+  blurScreen(bounds: Rectangle | null): void {
+    if (process.platform !== 'darwin') return;
+    if (!bounds) {
+      if (this.screenBlur && !this.screenBlur.isDestroyed()) conceal(this.screenBlur);
+      return;
+    }
+    let w = this.screenBlur;
+    if (!w || w.isDestroyed()) w = this.screenBlur = this.createScreenBlur();
+    // Panels report every frame while they animate: only move it when the island did.
+    const b = w.getBounds();
+    if (b.x !== bounds.x || b.y !== bounds.y || b.width !== bounds.width || b.height !== bounds.height) {
+      w.setBounds(bounds, false);
+    }
+    if (!onScreen(w)) reveal(w);
+    else w.setOpacity(1);
+  }
+
   /**
    * Fade the panels out with the island's page (its close fade), then hide
    * them. Hiding them at once left the page's text floating over the screen,
@@ -140,7 +164,9 @@ export class GlassBackdrops {
    */
   fadeOut(ms: number): void {
     this.stopFade();
-    const shown = this.pool.filter((w) => !w.isDestroyed() && onScreen(w));
+    const shown = [...this.pool, ...(this.screenBlur ? [this.screenBlur] : [])].filter(
+      (w) => !w.isDestroyed() && onScreen(w),
+    );
     // A panel whose glass loads late must not show up mid-close.
     for (const w of this.pool) this.wanted.delete(w);
     if (!shown.length) return this.hide();
@@ -169,12 +195,48 @@ export class GlassBackdrops {
       this.wanted.delete(w);
       conceal(w);
     }
+    if (this.screenBlur && !this.screenBlur.isDestroyed()) conceal(this.screenBlur);
   }
 
   destroy(): void {
     this.stopFade();
     for (const w of this.pool) if (!w.isDestroyed()) w.destroy();
     this.pool.length = 0;
+    if (this.screenBlur && !this.screenBlur.isDestroyed()) this.screenBlur.destroy();
+    this.screenBlur = null;
+  }
+
+  /**
+   * macOS's full-screen material (Launchpad's blur). It follows the app's
+   * light/dark by itself. One level below the panels' glass, still above
+   * every app and the menu bar; never takes focus or the mouse.
+   */
+  private createScreenBlur(): BrowserWindow {
+    const w = new BrowserWindow({
+      show: false,
+      frame: false,
+      transparent: true,
+      backgroundColor: '#00000000',
+      hasShadow: false,
+      resizable: false,
+      movable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      focusable: false,
+      type: 'panel',
+      vibrancy: 'fullscreen-ui',
+      visualEffectState: 'active',
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false },
+    });
+    w.setAlwaysOnTop(true, 'pop-up-menu', -1);
+    w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+    w.setIgnoreMouseEvents(true);
+    makeNonActivating(w);
+    traceWindow(w, 'glass-screen');
+    void w.loadURL('about:blank');
+    return w;
   }
 
   /** HUD is always dark. In light mode 'under-window' is the thinnest material:
