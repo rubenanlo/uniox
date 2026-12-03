@@ -5,6 +5,7 @@ import { addDays, DAY_MS, isToday, startOfDay, timeLabel } from '../../lib/calen
 import { dragTarget } from '../../lib/dragMove';
 import { holidaysIn } from '../../lib/holidays';
 import { canEditEvent } from '../../lib/eventEdit';
+import { softFill } from '../../lib/agenda';
 import { isAllDayLike, layoutColumns, packLanes } from '../../lib/eventLayout';
 import { cn } from '../../lib/utils';
 import { newDraft, useCalendar } from '../../state/calendar';
@@ -23,10 +24,6 @@ function chipColor(event: CalendarEvent, calendars: Calendar[]): string {
   );
 }
 
-/** Soft translucent fill for a chip background (hex → +alpha, else color-mix). */
-function softFill(color: string): string {
-  return color.startsWith('#') ? color + '26' : `color-mix(in srgb, ${color} 15%, transparent)`;
-}
 
 function snap(y: number): number {
   return Math.round(y / HALF) * HALF;
@@ -336,11 +333,11 @@ export function TimeGrid({ days }: { days: number[] }) {
                     style={{
                       gridColumn: `${p.startCol + 1} / span ${p.span}`,
                       gridRow: `${p.lane + 1}`,
-                      backgroundColor: ooo ? undefined : chipColor(p.event, calendars),
+                      backgroundColor: ooo ? undefined : softFill(chipColor(p.event, calendars), 26),
                     }}
                     className={cn(
-                      'mx-0.5 my-0.5 flex items-center gap-1 truncate rounded px-1.5 text-left text-[11px] font-medium',
-                      ooo ? 'bg-sunken text-ink-muted' : 'text-white',
+                      'mx-0.5 my-0.5 flex items-center gap-1 truncate rounded-[6px] px-2 text-left text-[11px] font-semibold',
+                      ooo ? 'bg-sunken text-ink-muted' : 'text-ink',
                     )}
                   >
                     {ooo && <span aria-hidden>⊗</span>}
@@ -444,24 +441,26 @@ export function TimeGrid({ days }: { days: number[] }) {
                           style={{
                             top,
                             height,
-                            left: `${(col / n) * 100}%`,
-                            width: `${100 / n}%`,
-                            borderLeft: `3px solid ${ooo ? 'var(--color-ink-faint)' : color}`,
-                            backgroundColor: ooo ? 'var(--color-sunken)' : softFill(color),
+                            // Soft tint: a rounded wash of the calendar colour, no edge bar.
+                            left: `calc(${(col / n) * 100}% + 2px)`,
+                            width: `calc(${100 / n}% - 4px)`,
+                            backgroundColor: ooo ? 'var(--color-sunken)' : softFill(color, 22),
                           }}
                           className={cn(
-                            'absolute flex flex-col overflow-hidden rounded-sm px-1.5 py-0.5 text-left text-[11px] leading-tight',
+                            'absolute flex flex-col overflow-hidden rounded-[8px] px-2 py-[3px] text-left text-[11px] leading-tight',
                             ooo ? 'text-ink-muted' : 'text-ink',
                             ghost?.event.id === event.id && 'opacity-40',
                           )}
                         >
-                          <span className="truncate font-medium">
+                          <span className="truncate font-semibold">
                             {ooo && <span aria-hidden>⊗ </span>}
                             {event.title || '(untitled)'}
                           </span>
-                          <span className="text-ink-faint truncate tabular-nums">
-                            {timeLabel(event.startMs)}
-                          </span>
+                          {height >= 34 && (
+                            <span className="text-ink-faint truncate tabular-nums">
+                              {timeLabel(event.startMs)}
+                            </span>
+                          )}
                         </button>
                       );
                     })}

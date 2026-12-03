@@ -11,6 +11,7 @@ import {
   WEEKDAYS,
 } from '../../lib/calendarMonth';
 import { isAllDayLike, packLanes } from '../../lib/eventLayout';
+import { softFill } from '../../lib/agenda';
 import { holidaysIn } from '../../lib/holidays';
 import { cn } from '../../lib/utils';
 import { newDraft, useCalendar } from '../../state/calendar';
@@ -58,11 +59,11 @@ function SpanChip({
         left: `calc(${(startCol / 7) * 100}% + 3px)`,
         width: `calc(${(span / 7) * 100}% - 6px)`,
         backgroundColor:
-          event.eventType === 'outOfOffice' ? undefined : chipColor(event, calendars),
+          event.eventType === 'outOfOffice' ? undefined : softFill(chipColor(event, calendars), 26),
       }}
       className={cn(
-        'flex h-[18px] items-center gap-1 truncate rounded px-1.5 text-left text-[11px] leading-none font-medium',
-        event.eventType === 'outOfOffice' ? 'bg-sunken text-ink-muted' : 'text-white',
+        'flex h-[18px] items-center gap-1 truncate rounded-[6px] px-2 text-left text-[11px] leading-none font-semibold',
+        event.eventType === 'outOfOffice' ? 'bg-sunken text-ink-muted' : 'text-ink',
       )}
     >
       {event.eventType === 'outOfOffice' && <span aria-hidden>⊗</span>}
@@ -90,9 +91,9 @@ function TimedChip({
       }}
       onDoubleClick={(ev) => ev.stopPropagation()}
       title={event.title}
-      style={{ borderLeft: `3px solid ${chipColor(event, calendars)}` }}
+      style={{ backgroundColor: softFill(chipColor(event, calendars), 18) }}
       className={cn(
-        'hover:bg-sunken flex items-center gap-1 truncate rounded-sm px-1 py-0.5 text-left text-[11px] leading-tight',
+        'flex items-center gap-1 truncate rounded-[6px] px-1.5 py-0.5 hover:brightness-110 text-left text-[11px] leading-tight',
         ooo ? 'text-ink-faint' : 'text-ink',
       )}
     >
@@ -250,8 +251,8 @@ export function MonthView() {
                               }}
                               onDoubleClick={(ev) => ev.stopPropagation()}
                               title={e.title}
-                              style={{ borderLeft: `3px solid ${chipColor(e, calendars)}` }}
-                              className="hover:bg-hairline/40 text-ink flex items-center gap-1 truncate rounded-sm px-1.5 py-1 text-left text-[11.5px]"
+                              style={{ backgroundColor: softFill(chipColor(e, calendars), 18) }}
+                              className="text-ink flex items-center gap-1 truncate rounded-[6px] px-1.5 py-1 text-left text-[11.5px] hover:brightness-110"
                             >
                               {e.eventType === 'outOfOffice' && <span aria-hidden>⊗</span>}
                               {!e.allDay && (
