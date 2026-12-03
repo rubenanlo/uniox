@@ -18,7 +18,6 @@ import {
 import type { Address, PersonFreeBusy } from "@app/shared";
 import { api } from "../../lib/api";
 import { inviteDescriptionHtml, nextFreeFor } from "../../lib/inviteDraft";
-import { useAccounts } from "../../state/queries";
 import { InvitePanel, inviteCalendars, type InviteForm } from "./InvitePanel";
 import { cn, hueOf, initials } from "../../lib/utils";
 import type { AvailabilityGrid } from "../../state/availability";
@@ -85,6 +84,10 @@ function clashLine(issues: string[]): string {
         ? `${busy[0]} is busy`
         : "";
   return [names, ...rest].filter(Boolean).join(", ");
+}
+
+function blankForm(title: string, ai: boolean): InviteForm {
+  return { title, description: "", writing: ai, ai, meet: ai, links: [], calendarId: "" };
 }
 
 /** Consecutive rows with the same truthy key, as [from, to) runs. */
@@ -197,16 +200,20 @@ export function PeopleCalendar({
   onDone,
   onClose,
   invite,
+  startInvite = false,
 }: {
   grid: AvailabilityGrid;
   people: Participant[];
   initial: GroupSlot[];
-  onDone: (picks: GroupSlot[], cc: Address[]) => void;
+  /** "Add to reply": absent when there is no reply (Agenda's composer). */
+  onDone?: (picks: GroupSlot[], cc: Address[]) => void;
   onClose: () => void;
+  /** Open with the invite details already showing (Agenda's composer). */
+  startInvite?: boolean;
   /** Offer "Create invite…": the starting title, the AI writer, the email's account. */
   invite?: {
     title: string;
-    write: () => Promise<{ title: string; description: string }>;
+    write?: () => Promise<{ title: string; description: string }>;
     accountId: string;
   };
 }) {
@@ -223,9 +230,10 @@ export function PeopleCalendar({
   const [now] = useState(() => Date.now());
   const [viewH, setViewH] = useState(() => window.innerHeight);
   // The invite details (null until "Create invite…").
-  const [form, setForm] = useState<InviteForm | null>(null);
+  const [form, setForm] = useState<InviteForm | null>(() =>
+    startInvite && invite ? blankForm(invite.title, !!invite.write) : null,
+  );
   const [sending, setSending] = useState(false);
-  const { accounts } = useAccounts();
   const [choices, setChoices] = useState<{ id: string; label: string }[]>([]);
   const inviting = form !== null;
   const page = inviting ? INVITE_PAGE : PAGE;
@@ -303,7 +311,13 @@ export function PeopleCalendar({
   // The days scroll sideways, five at a time on screen, snapping to a day.
   const scrollRef = useRef<HTMLDivElement>(null);
   const [colW, setColW] = useState(0);
-  const [first, setFirst] = useState(startWeek * PAGE);
+  const [startDay] = useState(() => {
+    if (!startInvite) return startWeek * PAGE;
+    const t = initial[0]?.startMs ?? 0;
+    const idx = days.findIndex((d) => t >= d && t < d + DAY_MS);
+    return Math.max(0, Math.min(days.length - INVITE_PAGE, idx - 1));
+  });
+  const [first, setFirst] = useState(startDay);
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -320,7 +334,7 @@ export function PeopleCalendar({
     if (!colW || !scrollRef.current) return;
     if (!placed.current) {
       placed.current = true;
-      scrollRef.current.scrollLeft = startWeek * PAGE * colW;
+      scrollRef.current.scrollLeft = startDay * colW;
       return;
     }
     // The panel opened or closed: keep the same day in view at the new width.
@@ -328,7 +342,7 @@ export function PeopleCalendar({
       scrollRef.current.scrollLeft = keepDay.current * colW;
       keepDay.current = null;
     }
-  }, [colW, startWeek]);
+  }, [colW, startDay]);
   // Page width changes with the panel; measure again (ResizeObserver may not fire first).
   useLayoutEffect(() => {
     const el = scrollRef.current;
@@ -476,26 +490,21 @@ export function PeopleCalendar({
       .find((p) => p.email === email)
       ?.busy?.some((b) => b.startMs < pick.endMs && b.endMs > pick.startMs);
 
-  const openInvite = () => {
-    if (!invite || !picks.length) return;
-    const first0 = picks[0]!;
-    setPicks([first0]);
-    const idx = days.findIndex(
-      (d) => first0.startMs >= d && first0.startMs < d + DAY_MS,
-    );
-    keepDay.current = Math.max(0, Math.min(days.length - INVITE_PAGE, idx - 1));
-    setForm({
-      title: invite.title,
-      description: "",
-      writing: true,
-      meet: true,
-      links: [],
-      calendarId: "",
-    });
-    void api
-      .query("calendar:list", undefined)
-      .then((cals) => {
-        const list = inviteCalendars(cals, accounts);
+  // Which calendar it goes out from, and the AI's title and description.
+  const loadInvite = () => {
+    if (!invite) return;
+    void Promise.all([
+      api.query("calendar:list", undefined),
+      api.query("accounts:list", undefined),
+    ])
+      .then(([cals, accts]) => {
+        const google = inviteCalendars(cals, accts);
+        // Without a Google account an event can still go on a local calendar.
+        const list = google.length
+          ? google
+          : cals
+              .filter((c) => c.source === "local")
+              .map((c) => ({ id: c.id, label: c.name }));
         setChoices(list);
         const preferred =
           list.find((c) => c.id === `acct:${invite.accountId}`)?.id ??
@@ -504,6 +513,7 @@ export function PeopleCalendar({
         setForm((f) => (f && !f.calendarId ? { ...f, calendarId: preferred } : f));
       })
       .catch(() => {});
+    if (!invite.write) return;
     invite
       .write()
       .then((r) =>
@@ -520,6 +530,25 @@ export function PeopleCalendar({
       )
       .catch(() => setForm((f) => f && { ...f, writing: false }));
   };
+  const started = useRef(false);
+  useEffect(() => {
+    if (!startInvite || started.current) return;
+    started.current = true;
+    loadInvite();
+    // Once, on open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const openInvite = () => {
+    if (!invite || !picks.length) return;
+    const first0 = picks[0]!;
+    setPicks([first0]);
+    const idx = days.findIndex(
+      (d) => first0.startMs >= d && first0.startMs < d + DAY_MS,
+    );
+    keepDay.current = Math.max(0, Math.min(days.length - INVITE_PAGE, idx - 1));
+    setForm(blankForm(invite.title, !!invite.write));
+    loadInvite();
+  };
   const closeInvite = () => {
     keepDay.current = first;
     setForm(null);
@@ -527,11 +556,7 @@ export function PeopleCalendar({
   const send = async () => {
     if (!form || !pick || sending) return;
     if (!form.calendarId) {
-      toast("Invites go out from a Google calendar. Connect a Google account first.");
-      return;
-    }
-    if (!guests.length) {
-      toast("Tick at least one person to invite.");
+      toast("Add a calendar account first.");
       return;
     }
     setSending(true);
@@ -539,7 +564,7 @@ export function PeopleCalendar({
       .command("calendar:event:save", {
         event: {
           calendarId: form.calendarId,
-          title: form.title.trim() || invite?.title || "Meeting",
+          title: form.title.trim() || invite?.title || "New event",
           description: inviteDescriptionHtml(form.description, form.links),
           startMs: pick.startMs,
           endMs: pick.endMs,
@@ -557,7 +582,11 @@ export function PeopleCalendar({
       toast.error(res.error || "Couldn’t send the invite.");
       return;
     }
-    toast.success(`Invite sent to ${guests.map(firstName).join(", ")}`);
+    toast.success(
+      guests.length
+        ? `Invite sent to ${guests.map(firstName).join(", ")}`
+        : "Event added",
+    );
     onClose();
   };
   useLayoutEffect(() => {
@@ -625,7 +654,7 @@ export function PeopleCalendar({
           {/* Everyone on the email, with a tick box each. */}
           <div className="border-hairline flex w-[220px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r p-3">
             <p className="text-ink-muted mx-2 mt-1 mb-1.5 text-[11.5px] font-semibold">
-              {inviting ? "Invite goes to" : "On this email"}
+              {inviting ? (everybody.length ? "Invite goes to" : "People") : "On this email"}
             </p>
             {everyone.map((p) => (
               <div key={p.key} className="group relative">
@@ -975,7 +1004,7 @@ export function PeopleCalendar({
             {inviting
               ? guests.length
                 ? `Google sends ${guests.map(firstName).join(", ")} a calendar invite${calendarLabel ? ` from ${calendarLabel}` : ""}`
-                : "Tick the people to invite"
+                : "Add people to send them an invite, or keep it just for you"
               : (added.length
                   ? `${added.map(firstName).join(", ")} will be added to Cc. `
                   : "") +
@@ -989,10 +1018,10 @@ export function PeopleCalendar({
           >
             Cancel
           </button>
-          {(inviting || picks.length > 0 || !invite) && (
+          {onDone && (inviting || picks.length > 0 || !invite) && (
             <button
               onClick={() =>
-                onDone(
+                onDone?.(
                   picks,
                   added.map((p) => ({ name: p.name ?? "", email: p.email })),
                 )
@@ -1016,7 +1045,7 @@ export function PeopleCalendar({
                 disabled={sending || !pick || form.writing}
                 className="bg-accent flex items-center gap-2 rounded-[9px] px-3.5 py-2 text-[13px] font-semibold text-white disabled:opacity-60"
               >
-                {sending ? "Sending…" : "Send invite"}
+                {sending ? "Sending…" : guests.length ? "Send invite" : "Add event"}
                 <span className="rounded border border-white/40 px-1 text-[11px]">⌘↩</span>
               </button>
             ) : (

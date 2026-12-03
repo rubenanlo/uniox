@@ -10,6 +10,8 @@ export interface InviteForm {
   description: string;
   /** The AI is still writing the description (and maybe the title). */
   writing: boolean;
+  /** The description comes from the AI (an email); off for a blank event. */
+  ai: boolean;
   meet: boolean;
   links: string[];
   calendarId: string;
@@ -87,6 +89,7 @@ export function InvitePanel({
         onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
         aria-label="Title"
         placeholder="Title"
+        autoFocus={!form.title}
         className={cn(field, 'text-[15px] font-semibold')}
       />
 
@@ -156,10 +159,12 @@ export function InvitePanel({
       <div>
         <p className={label}>
           Description
+          {form.ai && (
           <span className="bg-accent/15 text-accent inline-flex items-center gap-1 rounded-full px-1.5 py-px text-[10.5px] font-bold">
             <Sparkles size={9} />
             {form.writing ? 'Writing…' : 'Written by AI'}
           </span>
+          )}
         </p>
         <textarea
           value={form.description}

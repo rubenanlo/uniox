@@ -90,6 +90,9 @@ interface CalendarState {
   toggleRightPane(): void;
   openDetails(event: CalendarEvent): void;
   openForm(draft: Partial<EventDraft> & { startMs: number; endMs: number }, returnTo?: RightPaneState): void;
+  /** Agenda's composer for a new event: Find a time with the invite details open. */
+  planner: { startMs: number; endMs: number } | null;
+  setPlanner(p: { startMs: number; endMs: number } | null): void;
   /** Open the edit form for an event (no-op when it isn't editable). */
   editEvent(event: CalendarEvent): void;
   /** Agenda free slot: open the form for it, an hour long (or the whole slot if shorter). */
@@ -121,6 +124,8 @@ export const useCalendar = create<CalendarState>((set, get) => ({
   gridPanes: { sidebar: true, right: true },
   rightPane: { kind: 'shortcuts' },
   calendarsOpen: false,
+  planner: null,
+  setPlanner: (planner) => set({ planner }),
   setCalendarsOpen: (open) => set({ calendarsOpen: open }),
   pendingMove: null,
 
@@ -189,7 +194,13 @@ export const useCalendar = create<CalendarState>((set, get) => ({
   toggleRightPane: () => set((s) => ({ rightPaneOpen: !s.rightPaneOpen })),
   openDetails: (event) =>
     set({ rightPane: { kind: 'details', event }, rightPaneOpen: true, pendingMove: null }),
-  openForm: (partial, returnTo) =>
+  openForm: (partial, returnTo) => {
+    // In Agenda a new event opens Find a time with the invite details instead
+    // of the side form (edits and drag reschedules keep the form).
+    if (get().view === 'agenda' && !partial.id && !returnTo) {
+      set({ planner: { startMs: partial.startMs, endMs: partial.endMs } });
+      return;
+    }
     set((s) => ({
       pendingMove: null, // beginReschedule re-sets it after opening the form
       rightPaneOpen: true,
@@ -207,7 +218,8 @@ export const useCalendar = create<CalendarState>((set, get) => ({
         },
         returnTo,
       },
-    })),
+    }));
+  },
   editEvent: (event) => {
     const s = get();
     if (!canEditEvent(event, s.calendars)) return;
