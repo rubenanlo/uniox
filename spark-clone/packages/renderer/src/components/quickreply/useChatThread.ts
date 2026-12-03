@@ -28,7 +28,7 @@ import { cachedReplyIdeas } from '../../lib/replyIdeasCache';
 import { deferSend } from '../../lib/sendDraft';
 import { normalizeSignatureHtml, signatureBlock, signatureText } from '../../lib/signature';
 import { useAssistant } from '../../state/assistant';
-import { detectAvailabilityAsk, othersOn, suggestGroupSlots } from '../../state/availability';
+import { detectAvailabilityAsk, othersOn, suggestGroupSlots, type AvailabilityGrid } from '../../state/availability';
 import { useDelta } from '../../state/queries';
 import { addMeetingNote, findMeetingWith, removeMeetingNote, type ExistingMeeting } from '../../state/meetingNotes';
 import { mentionedMeetingDays, parseIsoDays } from '../../lib/meetingDays';
@@ -131,6 +131,8 @@ export function useChatThread(
   const [times, setTimes] = useState<ChatTimes>(null);
   const [meeting, setMeeting] = useState<ChatMeeting | null>(null);
   const [picks, setPicks] = useState<GroupSlot[]>([]);
+  /** What the "Pick on calendar" picker draws: the week, your meetings, everyone's free/busy. */
+  const [calendar, setCalendar] = useState<{ grid: AvailabilityGrid; people: Participant[] } | null>(null);
   const [notes, setNotes] = useState<ChatNote[]>([]);
   const [outgoing, setOutgoing] = useState<ChatOutgoing[]>([]);
   const [forwarding, setForwarding] = useState(false);
@@ -216,6 +218,7 @@ export function useChatThread(
       try {
         const hints = senderZone && latest.from ? { [latest.from.email.toLowerCase()]: senderZone } : {};
         const s = await suggestGroupSlots(others, durationMin, hints, { days });
+        setCalendar({ grid: s.grid, people: s.participants });
         setTimes(
           s.slots.length
             ? {
@@ -542,6 +545,8 @@ export function useChatThread(
     people,
     picks,
     togglePick,
+    setPicks,
+    calendar,
     notes,
     outgoing,
     landed,
