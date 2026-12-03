@@ -554,7 +554,7 @@ export function PeopleCalendar({
       <div
         role="dialog"
         aria-label="Pick a time on everyone’s calendar"
-        className="ai-glass chat-menu qr-enter text-ink flex flex-col overflow-hidden rounded-[22px] select-none"
+        className="ai-glass chat-menu find-time qr-enter text-ink flex flex-col overflow-hidden rounded-[22px] select-none"
         style={{ height: modalH, width: `min(${inviting ? 1220 : 1040}px, 100%)` }}
       >
         {/* Header: title, week paging, close. */}
