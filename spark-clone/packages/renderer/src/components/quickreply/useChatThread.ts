@@ -18,12 +18,14 @@ import {
 import {
   askAbout,
   draftFromIntent,
+  inviteText,
   messageVisibleText,
   rewriteDraft,
   summarizeThread,
   threadContext,
   translateLatest,
 } from '../../lib/quickReplyAi';
+import { cleanSubject } from '../../lib/inviteDraft';
 import { cachedReplyIdeas } from '../../lib/replyIdeasCache';
 import { deferSend } from '../../lib/sendDraft';
 import { normalizeSignatureHtml, signatureBlock, signatureText } from '../../lib/signature';
@@ -290,6 +292,16 @@ export function useChatThread(
   const daysInText = useCallback(
     () => (latest ? mentionedMeetingDays(messageVisibleText(latestBody, latest.snippet), latest.date) : []),
     [latest, latestBody],
+  );
+
+  /** The invite's starting title (the AI's topic, else the subject) and a writer for the rest. */
+  const inviteTitle =
+    (ideas && typeof ideas === 'object' && ideas.meetingTopic?.trim()) ||
+    cleanSubject(latest?.subject ?? '') ||
+    'Meeting';
+  const writeInvite = useCallback(
+    () => inviteText(context, inviteTitle),
+    [context, inviteTitle],
   );
 
   // An email asking when you're free gets time cards straight away.
@@ -572,6 +584,8 @@ export function useChatThread(
     togglePick,
     setPicks,
     calendar,
+    inviteTitle,
+    writeInvite,
     notes,
     outgoing,
     landed,

@@ -324,6 +324,7 @@ export function TimesNote({ chat }: { chat: ChatThread }) {
         grid={calendar.grid}
         people={calendar.people}
         initial={picks}
+        invite={{ title: chat.inviteTitle, write: chat.writeInvite, accountId: chat.accountId }}
         onClose={() => setPicking(false)}
         onDone={(p, cc) => {
           setPicks(p);

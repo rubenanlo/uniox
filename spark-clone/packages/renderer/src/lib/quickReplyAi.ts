@@ -3,6 +3,7 @@ import { useAssistant } from '../state/assistant';
 import { COMPOSER_PROMPTS, type AssistantAction } from './assistantContext';
 import { looksLikeMarkup, parseReplyIdeas, visibleText, type ReplyIdeas } from './quickReply';
 import { ensureStyleProfile, styleSystem } from './writingStyle';
+import { parseInviteText } from './inviteDraft';
 
 /** The draft rewrites the widget's AI menu offers (the composer's own set). */
 export type DraftRewrite =
@@ -165,4 +166,21 @@ export function summarizeThread(context: string): Promise<string> {
     .getState()
     .complete('Summarize this email thread in 2–4 short bullet points, then list anything I need to do.', context)
     .then((s) => s.trim());
+}
+
+/** A title and a short description for a meeting invite about this thread. */
+export async function inviteText(
+  context: string,
+  fallbackTitle: string,
+): Promise<{ title: string; description: string }> {
+  const raw = await useAssistant
+    .getState()
+    .complete(
+      'I am sending a calendar invite to talk about this email thread. Reply with JSON only, no prose: ' +
+        '{"title": string, "description": string}. title: a short meeting title, 2–6 words, no "Re:", ' +
+        'in the thread’s language. description: 1–3 plain sentences for the guests on what the meeting ' +
+        'is for and what to cover, written as me ("we"), no greeting, no sign-off, no times.\n\n' +
+        context,
+    );
+  return parseInviteText(raw, fallbackTitle);
 }
