@@ -219,7 +219,8 @@ const GROUPS: { title: string; items: [string, string][] }[] = [
     title: 'Get around',
     items: [
       ['Today', 'T'],
-      ['Earlier / later days', '← →'],
+      ['Walk events and free slots', '↑ ↓'],
+      ['Switch column', '← →'],
       ['Go to date', '⌘ ⇧ G'],
       ['Search events', '⌘ F'],
     ],

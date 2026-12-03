@@ -849,6 +849,9 @@ body {
 .free-band:hover {
   background-color: color-mix(in srgb, var(--color-accent) 6%, transparent);
 }
+.free-band:focus-visible {
+  background-color: var(--color-accent-soft);
+}
 
 /* Holidays in the calendar (out of office, "Paris office closed"): a quiet
    accent wash over the whole day so open days for calls stand out. */

@@ -1,27 +1,20 @@
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import { createPortal } from "react-dom";
-import { toast } from "sonner";
+import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { toast } from 'sonner';
 import {
   cellStatus,
   mergeIntervals,
   type GroupSlot,
   type Participant,
-} from "../../lib/availability";
-import type { Address, PersonFreeBusy } from "@app/shared";
-import { api } from "../../lib/api";
-import { inviteDescriptionHtml, nextFreeFor } from "../../lib/inviteDraft";
-import { InvitePanel, inviteCalendars, type InviteForm } from "./InvitePanel";
-import { cn, hueOf, initials } from "../../lib/utils";
-import type { AvailabilityGrid } from "../../state/availability";
-import { useTimesCalendarOpen } from "./TimesCalendar";
+} from '../../lib/availability';
+import type { Address, PersonFreeBusy } from '@app/shared';
+import { api } from '../../lib/api';
+import { inviteDescriptionHtml, nextFreeFor } from '../../lib/inviteDraft';
+import { InvitePanel, inviteCalendars, type InviteForm } from './InvitePanel';
+import { cn, hueOf, initials } from '../../lib/utils';
+import type { AvailabilityGrid } from '../../state/availability';
+import { useTimesCalendarOpen } from './TimesCalendar';
 
 const STEP = 30 * 60_000;
 const DAY_MS = 86_400_000;
@@ -33,22 +26,20 @@ const LABEL = 52; // px of the hour labels
 
 function hm(ms: number): string {
   return new Intl.DateTimeFormat(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
+    hour: 'numeric',
+    minute: '2-digit',
   }).format(ms);
 }
 
 function hourLabel(ms: number): string {
-  return new Intl.DateTimeFormat(undefined, { hour: "numeric" })
-    .format(ms)
-    .toLowerCase();
+  return new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).format(ms).toLowerCase();
 }
 
 /** "4 – 8 January 2027", or "29 June – 3 July 2026" across months. */
 function rangeLabel(a: number, b: number): string {
   const da = new Date(a);
   const db = new Date(b);
-  const month = (d: Date) => d.toLocaleDateString(undefined, { month: "long" });
+  const month = (d: Date) => d.toLocaleDateString(undefined, { month: 'long' });
   if (da.getMonth() === db.getMonth()) {
     return `${da.getDate()} – ${db.getDate()} ${month(db)} ${db.getFullYear()}`;
   }
@@ -75,19 +66,19 @@ function Face({ label }: { label: string }) {
 
 /** "Alyson and Helen are busy" from ["Alyson is busy", "Helen is busy"]; other issues as a list. */
 function clashLine(issues: string[]): string {
-  const busy = issues.filter((i) => / is busy$/.test(i)).map((i) => i.replace(/ is busy$/, ""));
+  const busy = issues.filter((i) => / is busy$/.test(i)).map((i) => i.replace(/ is busy$/, ''));
   const rest = issues.filter((i) => !/ is busy$/.test(i));
   const names =
     busy.length > 1
-      ? `${busy.slice(0, -1).join(", ")} and ${busy[busy.length - 1]} are busy`
+      ? `${busy.slice(0, -1).join(', ')} and ${busy[busy.length - 1]} are busy`
       : busy.length
         ? `${busy[0]} is busy`
-        : "";
-  return [names, ...rest].filter(Boolean).join(", ");
+        : '';
+  return [names, ...rest].filter(Boolean).join(', ');
 }
 
 function blankForm(title: string, ai: boolean): InviteForm {
-  return { title, description: "", writing: ai, ai, meet: ai, links: [], calendarId: "" };
+  return { title, description: '', writing: ai, ai, meet: ai, links: [], calendarId: '' };
 }
 
 /** Consecutive rows with the same truthy key, as [from, to) runs. */
@@ -104,7 +95,7 @@ function runs<T>(keys: (T | null)[]): { from: number; to: number; key: T }[] {
 
 /** "Add someone": type a name or address, pick from your contacts or press Enter. */
 function AddPerson({ onAdd }: { onAdd: (a: Address) => void }) {
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const [hits, setHits] = useState<Address[]>([]);
   const [hi, setHi] = useState(0);
@@ -112,7 +103,7 @@ function AddPerson({ onAdd }: { onAdd: (a: Address) => void }) {
     const query = q.trim();
     if (query.length < 2) return;
     let live = true;
-    void api.query("contacts:suggest", { query, limit: 6 }).then((rows) => {
+    void api.query('contacts:suggest', { query, limit: 6 }).then((rows) => {
       if (live) {
         setHits(rows);
         setHi(0);
@@ -125,7 +116,7 @@ function AddPerson({ onAdd }: { onAdd: (a: Address) => void }) {
   const shown = q.trim().length >= 2 ? hits : [];
   const add = (a: Address) => {
     onAdd(a);
-    setQ("");
+    setQ('');
     setHits([]);
   };
   return (
@@ -136,18 +127,18 @@ function AddPerson({ onAdd }: { onAdd: (a: Address) => void }) {
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 120)}
         onKeyDown={(e) => {
-          if (e.key === "ArrowDown") {
+          if (e.key === 'ArrowDown') {
             e.preventDefault();
             setHi((i) => Math.min(shown.length - 1, i + 1));
-          } else if (e.key === "ArrowUp") {
+          } else if (e.key === 'ArrowUp') {
             e.preventDefault();
             setHi((i) => Math.max(0, i - 1));
-          } else if (e.key === "Enter") {
+          } else if (e.key === 'Enter') {
             e.preventDefault();
             const pick = shown[hi];
             if (pick) add(pick);
             else if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(q.trim()))
-              add({ name: "", email: q.trim() });
+              add({ name: '', email: q.trim() });
           }
         }}
         placeholder="+ Add someone"
@@ -163,18 +154,11 @@ function AddPerson({ onAdd }: { onAdd: (a: Address) => void }) {
                 e.preventDefault();
                 add(a);
               }}
-              className={cn(
-                "block w-full px-2.5 py-1.5 text-left",
-                i === hi && "bg-sunken",
-              )}
+              className={cn('block w-full px-2.5 py-1.5 text-left', i === hi && 'bg-sunken')}
             >
-              <span className="block truncate text-[12.5px]">
-                {a.name || a.email}
-              </span>
+              <span className="block truncate text-[12.5px]">{a.name || a.email}</span>
               {a.name && (
-                <span className="text-ink-faint block truncate text-[11px]">
-                  {a.email}
-                </span>
+                <span className="text-ink-faint block truncate text-[11px]">{a.email}</span>
               )}
             </button>
           ))}
@@ -248,28 +232,30 @@ export function PeopleCalendar({
   useEffect(() => {
     useTimesCalendarOpen.setState(true, true);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && keys.current.inviting) {
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && keys.current.inviting) {
         e.preventDefault();
         e.stopImmediatePropagation();
         keys.current.send();
         return;
       }
-      if (e.key !== "Escape") return;
+      if (e.key !== 'Escape') return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      // Esc closes the invite details first, then the picker.
-      if (keys.current.inviting) keys.current.closeInvite();
+      // Esc closes the invite details first, then the picker. Opened as the
+      // new-event composer (Agenda, C), the details are the whole point, so
+      // Esc closes everything at once.
+      if (keys.current.inviting && !startInvite) keys.current.closeInvite();
       else onClose();
     };
     const onResize = () => setViewH(window.innerHeight);
-    window.addEventListener("keydown", onKey, true);
-    window.addEventListener("resize", onResize);
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('resize', onResize);
     return () => {
       useTimesCalendarOpen.setState(false, true);
-      window.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("resize", onResize);
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('resize', onResize);
     };
-  }, [onClose]);
+  }, [onClose, startInvite]);
 
   // Whole working weeks (Mon–Fri) covering the days the lookup read.
   const weeks = useMemo(() => {
@@ -277,21 +263,13 @@ export function PeopleCalendar({
     for (const d of grid.days) {
       const date = new Date(d);
       const back = (date.getDay() + 6) % 7;
-      const mon = new Date(
-        date.getFullYear(),
-        date.getMonth(),
-        date.getDate() - back,
-      ).getTime();
+      const mon = new Date(date.getFullYear(), date.getMonth(), date.getDate() - back).getTime();
       if (!mondays.includes(mon)) mondays.push(mon);
     }
     return mondays.map((mon) =>
       Array.from({ length: PAGE }, (_, i) => {
         const m = new Date(mon);
-        return new Date(
-          m.getFullYear(),
-          m.getMonth(),
-          m.getDate() + i,
-        ).getTime();
+        return new Date(m.getFullYear(), m.getMonth(), m.getDate() + i).getTime();
       }),
     );
   }, [grid.days]);
@@ -303,9 +281,7 @@ export function PeopleCalendar({
     const i =
       target === undefined
         ? 0
-        : weeks.findIndex(
-            (w) => target >= w[0]! && target < w[PAGE - 1]! + DAY_MS,
-          );
+        : weeks.findIndex((w) => target >= w[0]! && target < w[PAGE - 1]! + DAY_MS);
     return i < 0 ? 0 : i;
   });
   // The days scroll sideways, five at a time on screen, snapping to a day.
@@ -318,11 +294,14 @@ export function PeopleCalendar({
     return Math.max(0, Math.min(days.length - INVITE_PAGE, idx - 1));
   });
   const [first, setFirst] = useState(startDay);
+  const firstRef = useRef(first);
+  useLayoutEffect(() => {
+    firstRef.current = first;
+  }, [first]);
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const measure = () =>
-      setColW(Math.max(80, (el.clientWidth - LABEL) / pageRef.current));
+    const measure = () => setColW(Math.max(80, (el.clientWidth - LABEL) / pageRef.current));
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
@@ -331,17 +310,22 @@ export function PeopleCalendar({
   const placed = useRef(false);
   const keepDay = useRef<number | null>(null);
   useLayoutEffect(() => {
-    if (!colW || !scrollRef.current) return;
-    if (!placed.current) {
-      placed.current = true;
-      scrollRef.current.scrollLeft = startDay * colW;
-      return;
-    }
-    // The panel opened or closed: keep the same day in view at the new width.
-    if (keepDay.current !== null) {
-      scrollRef.current.scrollLeft = keepDay.current * colW;
-      keepDay.current = null;
-    }
+    const el = scrollRef.current;
+    if (!colW || !el) return;
+    // On first open the day strip can still be laid out narrow, so the browser
+    // clamps scrollLeft to 0 and the picker shows the wrong days. Keep trying
+    // for a few frames until the target position sticks.
+    const target = (placed.current ? (keepDay.current ?? firstRef.current) : startDay) * colW;
+    placed.current = true;
+    keepDay.current = null;
+    let tries = 0;
+    let raf = 0;
+    const place = () => {
+      el.scrollLeft = target;
+      if (Math.abs(el.scrollLeft - target) > 1 && ++tries < 30) raf = requestAnimationFrame(place);
+    };
+    place();
+    return () => cancelAnimationFrame(raf);
   }, [colW, startDay]);
   // Page width changes with the panel; measure again (ResizeObserver may not fire first).
   useLayoutEffect(() => {
@@ -351,7 +335,7 @@ export function PeopleCalendar({
   const scrollToDay = (i: number) =>
     scrollRef.current?.scrollTo({
       left: Math.max(0, Math.min(days.length - page, i)) * colW,
-      behavior: "smooth",
+      behavior: 'smooth',
     });
   const shown = days.slice(first, first + page);
 
@@ -359,20 +343,11 @@ export function PeopleCalendar({
   const hi = Math.min(22, Math.ceil(grid.endHour + 1));
   const rows = (hi - lo) * 2;
   const modalH = Math.min(760, viewH - 48);
-  const row = Math.max(
-    MIN_ROW,
-    Math.floor((modalH - 64 - 64 - HEAD - 12) / rows),
-  );
+  const row = Math.max(MIN_ROW, Math.floor((modalH - 64 - 64 - HEAD - 12) / rows));
   const bodyH = rows * row;
   const at = (day: number, r: number) => {
     const d = new Date(day);
-    return new Date(
-      d.getFullYear(),
-      d.getMonth(),
-      d.getDate(),
-      lo,
-      r * 30,
-    ).getTime();
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate(), lo, r * 30).getTime();
   };
 
   const everybody = [...people, ...added];
@@ -402,15 +377,12 @@ export function PeopleCalendar({
         return;
       }
       if (startMs < now) {
-        toast("That time has already passed.");
+        toast('That time has already passed.');
         return;
       }
       const slot = {
         startMs,
-        endMs:
-          endRow === undefined
-            ? startMs + grid.durationMin * 60_000
-            : at(day, endRow),
+        endMs: endRow === undefined ? startMs + grid.durationMin * 60_000 : at(day, endRow),
       };
       const status = cellStatus(slot, ctx);
       if (inviting) {
@@ -418,12 +390,10 @@ export function PeopleCalendar({
         setPicks([{ ...slot, outsideMine: !status.inWindow }]);
         return;
       }
-      if (!status.ok) toast(`Heads up: ${status.issues.join(", ")}.`);
+      if (!status.ok) toast(`Heads up: ${status.issues.join(', ')}.`);
       setPicks(
         [
-          ...picks.filter(
-            (p) => p.endMs <= slot.startMs || p.startMs >= slot.endMs,
-          ),
+          ...picks.filter((p) => p.endMs <= slot.startMs || p.startMs >= slot.endMs),
           { ...slot, outsideMine: !status.inWindow },
         ].sort((a, b) => a.startMs - b.startMs),
       );
@@ -435,9 +405,9 @@ export function PeopleCalendar({
 
   const everyone = [
     {
-      key: "me",
-      label: "You",
-      sub: "Your calendars",
+      key: 'me',
+      label: 'You',
+      sub: 'Your calendars',
       on: withMe,
       flip: () => setWithMe((v) => !v),
       remove: undefined as (() => void) | undefined,
@@ -445,25 +415,19 @@ export function PeopleCalendar({
     ...everybody.map((p) => ({
       key: p.email,
       label: p.name || p.email,
-      sub: !p.busy ? "Calendar not shared" : p.name ? p.email : "",
+      sub: !p.busy ? 'Calendar not shared' : p.name ? p.email : '',
       on: !off.has(p.email),
       flip: () => toggle(p.email),
-      remove: added.includes(p)
-        ? () => setAdded((a) => a.filter((x) => x !== p))
-        : undefined,
+      remove: added.includes(p) ? () => setAdded((a) => a.filter((x) => x !== p)) : undefined,
     })),
   ];
   const addPerson = async (who: Address) => {
     const email = who.email.trim().toLowerCase();
-    if (
-      !email.includes("@") ||
-      everybody.some((p) => p.email.toLowerCase() === email)
-    )
-      return;
+    if (!email.includes('@') || everybody.some((p) => p.email.toLowerCase() === email)) return;
     const startMs = days[0] ?? now;
     const endMs = (days[days.length - 1] ?? now) + DAY_MS;
     const fb = await api
-      .query("calendar:freebusy", { emails: [email], startMs, endMs })
+      .query('calendar:freebusy', { emails: [email], startMs, endMs })
       .catch(() => ({}) as Record<string, PersonFreeBusy>);
     const mine = fb[email];
     setAdded((a) => [
@@ -472,7 +436,7 @@ export function PeopleCalendar({
         email,
         name: who.name || undefined,
         timeZone: mine?.timeZone ?? null,
-        zoneSource: mine?.timeZone ? "google" : undefined,
+        zoneSource: mine?.timeZone ? 'google' : undefined,
         busy: mine?.busy ?? null,
       },
     ]);
@@ -482,8 +446,7 @@ export function PeopleCalendar({
   const pick = inviting ? (picks[0] ?? null) : null;
   const guests = selected;
   const clash = pick ? cellStatus(pick, ctx) : null;
-  const next =
-    pick && clash && !clash.ok ? nextFreeFor(pick, grid.days, ctx, now) : null;
+  const next = pick && clash && !clash.ok ? nextFreeFor(pick, grid.days, ctx, now) : null;
   const busyAtPick = (email: string) =>
     !!pick &&
     !!everybody
@@ -493,23 +456,16 @@ export function PeopleCalendar({
   // Which calendar it goes out from, and the AI's title and description.
   const loadInvite = () => {
     if (!invite) return;
-    void Promise.all([
-      api.query("calendar:list", undefined),
-      api.query("accounts:list", undefined),
-    ])
+    void Promise.all([api.query('calendar:list', undefined), api.query('accounts:list', undefined)])
       .then(([cals, accts]) => {
         const google = inviteCalendars(cals, accts);
         // Without a Google account an event can still go on a local calendar.
         const list = google.length
           ? google
-          : cals
-              .filter((c) => c.source === "local")
-              .map((c) => ({ id: c.id, label: c.name }));
+          : cals.filter((c) => c.source === 'local').map((c) => ({ id: c.id, label: c.name }));
         setChoices(list);
         const preferred =
-          list.find((c) => c.id === `acct:${invite.accountId}`)?.id ??
-          list[0]?.id ??
-          "";
+          list.find((c) => c.id === `acct:${invite.accountId}`)?.id ?? list[0]?.id ?? '';
         setForm((f) => (f && !f.calendarId ? { ...f, calendarId: preferred } : f));
       })
       .catch(() => {});
@@ -542,9 +498,7 @@ export function PeopleCalendar({
     if (!invite || !picks.length) return;
     const first0 = picks[0]!;
     setPicks([first0]);
-    const idx = days.findIndex(
-      (d) => first0.startMs >= d && first0.startMs < d + DAY_MS,
-    );
+    const idx = days.findIndex((d) => first0.startMs >= d && first0.startMs < d + DAY_MS);
     keepDay.current = Math.max(0, Math.min(days.length - INVITE_PAGE, idx - 1));
     setForm(blankForm(invite.title, !!invite.write));
     loadInvite();
@@ -556,15 +510,15 @@ export function PeopleCalendar({
   const send = async () => {
     if (!form || !pick || sending) return;
     if (!form.calendarId) {
-      toast("Add a calendar account first.");
+      toast('Add a calendar account first.');
       return;
     }
     setSending(true);
     const res = await api
-      .command("calendar:event:save", {
+      .command('calendar:event:save', {
         event: {
           calendarId: form.calendarId,
-          title: form.title.trim() || invite?.title || "New event",
+          title: form.title.trim() || invite?.title || 'New event',
           description: inviteDescriptionHtml(form.description, form.links),
           startMs: pick.startMs,
           endMs: pick.endMs,
@@ -576,16 +530,14 @@ export function PeopleCalendar({
           })),
         },
       })
-      .catch((e: unknown) => ({ ok: false, id: "", error: String(e) }));
+      .catch((e: unknown) => ({ ok: false, id: '', error: String(e) }));
     setSending(false);
     if (!res.ok) {
-      toast.error(res.error || "Couldn’t send the invite.");
+      toast.error(res.error || 'Couldn’t send the invite.');
       return;
     }
     toast.success(
-      guests.length
-        ? `Invite sent to ${guests.map(firstName).join(", ")}`
-        : "Event added",
+      guests.length ? `Invite sent to ${guests.map(firstName).join(', ')}` : 'Event added',
     );
     onClose();
   };
@@ -609,9 +561,7 @@ export function PeopleCalendar({
         <div className="border-hairline flex h-16 shrink-0 items-center gap-3 border-b px-5">
           <span className="text-[15px] font-semibold">Find a time</span>
           <span className="text-ink-muted truncate text-[12.5px]">
-            {inviting
-              ? "Pick another spot to move the invite"
-              : "Hover a spot to see who’s busy"}
+            {inviting ? 'Pick another spot to move the invite' : 'Hover a spot to see who’s busy'}
           </span>
           <span className="flex-1" />
           <button
@@ -637,9 +587,7 @@ export function PeopleCalendar({
             <ChevronRight size={16} />
           </button>
           <span className="min-w-[180px] text-[13.5px] font-semibold whitespace-nowrap tabular-nums">
-            {shown.length
-              ? rangeLabel(shown[0]!, shown[shown.length - 1]!)
-              : ""}
+            {shown.length ? rangeLabel(shown[0]!, shown[shown.length - 1]!) : ''}
           </span>
           <button
             onClick={onClose}
@@ -654,7 +602,7 @@ export function PeopleCalendar({
           {/* Everyone on the email, with a tick box each. */}
           <div className="border-hairline flex w-[220px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r p-3">
             <p className="text-ink-muted mx-2 mt-1 mb-1.5 text-[11.5px] font-semibold">
-              {inviting ? (everybody.length ? "Invite goes to" : "People") : "On this email"}
+              {inviting ? (everybody.length ? 'Invite goes to' : 'People') : 'On this email'}
             </p>
             {everyone.map((p) => (
               <div key={p.key} className="group relative">
@@ -665,40 +613,31 @@ export function PeopleCalendar({
                 >
                   <span
                     className={cn(
-                      "flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px] border-[1.5px]",
-                      p.on ? "bg-accent border-accent" : "border-ink-faint",
+                      'flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px] border-[1.5px]',
+                      p.on ? 'bg-accent border-accent' : 'border-ink-faint',
                     )}
                   >
                     {p.on && (
                       <svg width="9" height="7" viewBox="0 0 9 7" aria-hidden>
-                        <path
-                          d="M1 3.5 3.5 6 8 1"
-                          fill="none"
-                          stroke="white"
-                          strokeWidth="1.8"
-                        />
+                        <path d="M1 3.5 3.5 6 8 1" fill="none" stroke="white" strokeWidth="1.8" />
                       </svg>
                     )}
                   </span>
                   <span
                     className={cn(
-                      "flex min-w-0 flex-1 items-center gap-2.5",
-                      !p.on && "opacity-40",
+                      'flex min-w-0 flex-1 items-center gap-2.5',
+                      !p.on && 'opacity-40',
                     )}
                   >
                     <Face label={p.label} />
                     <span className="min-w-0 leading-tight">
-                      <span className="block truncate text-[13px]">
-                        {p.label}
-                      </span>
+                      <span className="block truncate text-[13px]">{p.label}</span>
                       {p.sub && (
-                        <span className="text-ink-faint block truncate text-[11px]">
-                          {p.sub}
-                        </span>
+                        <span className="text-ink-faint block truncate text-[11px]">{p.sub}</span>
                       )}
                     </span>
                   </span>
-                  {p.on && p.key !== "me" && busyAtPick(p.key) && (
+                  {p.on && p.key !== 'me' && busyAtPick(p.key) && (
                     <span className="shrink-0 text-[11px] font-medium text-[#e0794a] group-hover:hidden">
                       Busy
                     </span>
@@ -722,8 +661,7 @@ export function PeopleCalendar({
                 <span
                   className="h-3 w-3 rounded-[3px]"
                   style={{
-                    background:
-                      "color-mix(in srgb, var(--color-accent) 34%, transparent)",
+                    background: 'color-mix(in srgb, var(--color-accent) 34%, transparent)',
                   }}
                 />
                 Free for everyone ticked
@@ -741,251 +679,231 @@ export function PeopleCalendar({
 
           {/* The week. */}
           <div className="flex min-w-0 flex-1 flex-col">
-          <div
-            ref={scrollRef}
-            onScroll={(e) =>
-              colW && setFirst(Math.round(e.currentTarget.scrollLeft / colW))
-            }
-            className="no-scrollbar min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain pr-3 pb-3"
-            style={{ scrollSnapType: "x mandatory", scrollPaddingLeft: LABEL }}
-          >
-            <div className="flex" style={{ width: LABEL + colW * days.length }}>
-              <div
-                className="bg-surface/80 sticky left-0 z-[3] shrink-0 backdrop-blur"
-                style={{ width: LABEL }}
-              >
-                <div style={{ height: HEAD }} />
-                <div className="relative" style={{ height: bodyH }}>
-                  {Array.from({ length: hi - lo }, (_, i) => (
-                    <span
-                      key={i}
-                      className={cn(
-                        "text-ink-faint absolute right-2 text-[11px] whitespace-nowrap tabular-nums",
-                        i === 0 ? "translate-y-0" : "-translate-y-1/2",
-                      )}
-                      style={{ top: i * 2 * row }}
-                    >
-                      {hourLabel(at(shown[0] ?? now, i * 2))}
-                    </span>
-                  ))}
-                </div>
-              </div>
-              {days.map((day) => {
-                const date = new Date(day);
-                const isToday = day <= now && now < day + DAY_MS;
-                const outside = !known(day);
-                const cells = Array.from({ length: rows }, (_, r) => {
-                  const startMs = at(day, r);
-                  return {
-                    startMs,
-                    past: startMs < now || outside,
-                    ...cellStatus({ startMs, endMs: startMs + STEP }, ctx),
-                  };
-                });
-                const free = runs(
-                  cells.map((c) =>
-                    c.ok && !c.past ? (c.inWindow ? "in" : "out") : null,
-                  ),
-                );
-                const mine = withMe
-                  ? mergeIntervals(
-                      grid.myBusy.filter(
-                        (b) =>
-                          b.startMs < at(day, rows) && b.endMs > at(day, 0),
-                      ),
-                    )
-                  : [];
-                const y = (ms: number) =>
-                  Math.max(
-                    0,
-                    Math.min(bodyH, ((ms - at(day, 0)) / STEP) * row),
-                  );
-                return (
-                  <div
-                    key={day}
-                    className="shrink-0"
-                    style={{ width: colW, scrollSnapAlign: "start" }}
-                  >
-                    <div
-                      className="border-hairline flex items-center justify-center gap-1.5 border-b"
-                      style={{ height: HEAD }}
-                    >
-                      <span className="text-ink-muted text-[11px] font-semibold tracking-wide uppercase">
-                        {date.toLocaleDateString(undefined, {
-                          weekday: "short",
-                        })}
-                      </span>
+            <div
+              ref={scrollRef}
+              onScroll={(e) => colW && setFirst(Math.round(e.currentTarget.scrollLeft / colW))}
+              className="no-scrollbar min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain pr-3 pb-3"
+              style={{ scrollSnapType: 'x mandatory', scrollPaddingLeft: LABEL }}
+            >
+              <div className="flex" style={{ width: LABEL + colW * days.length }}>
+                <div
+                  className="bg-surface/80 sticky left-0 z-[3] shrink-0 backdrop-blur"
+                  style={{ width: LABEL }}
+                >
+                  <div style={{ height: HEAD }} />
+                  <div className="relative" style={{ height: bodyH }}>
+                    {Array.from({ length: hi - lo }, (_, i) => (
                       <span
+                        key={i}
                         className={cn(
-                          "flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[14px] font-semibold tabular-nums",
-                          isToday ? "bg-accent text-white" : "text-ink",
+                          'text-ink-faint absolute right-2 text-[11px] whitespace-nowrap tabular-nums',
+                          i === 0 ? 'translate-y-0' : '-translate-y-1/2',
                         )}
+                        style={{ top: i * 2 * row }}
                       >
-                        {date.getDate()}
+                        {hourLabel(at(shown[0] ?? now, i * 2))}
                       </span>
-                    </div>
+                    ))}
+                  </div>
+                </div>
+                {days.map((day) => {
+                  const date = new Date(day);
+                  const isToday = day <= now && now < day + DAY_MS;
+                  const outside = !known(day);
+                  const cells = Array.from({ length: rows }, (_, r) => {
+                    const startMs = at(day, r);
+                    return {
+                      startMs,
+                      past: startMs < now || outside,
+                      ...cellStatus({ startMs, endMs: startMs + STEP }, ctx),
+                    };
+                  });
+                  const free = runs(
+                    cells.map((c) => (c.ok && !c.past ? (c.inWindow ? 'in' : 'out') : null)),
+                  );
+                  const mine = withMe
+                    ? mergeIntervals(
+                        grid.myBusy.filter(
+                          (b) => b.startMs < at(day, rows) && b.endMs > at(day, 0),
+                        ),
+                      )
+                    : [];
+                  const y = (ms: number) =>
+                    Math.max(0, Math.min(bodyH, ((ms - at(day, 0)) / STEP) * row));
+                  return (
                     <div
-                      className={cn(
-                        "border-hairline relative border-l",
-                        outside ? "cursor-not-allowed" : "cursor-pointer",
-                      )}
-                      style={{
-                        height: bodyH,
-                        backgroundImage: outside
-                          ? "repeating-linear-gradient(135deg, transparent 0 4px, rgb(128 128 128 / 0.12) 4px 6px)"
-                          : undefined,
-                      }}
-                      onMouseDown={(e) => {
-                        if (e.button !== 0 || outside) return;
-                        e.preventDefault();
-                        // Click for the meeting length, or hold and drag for any length.
-                        const col = e.currentTarget;
-                        const rowAt = (ev: { clientY: number }) =>
-                          Math.max(
-                            0,
-                            Math.min(
-                              rows - 1,
-                              Math.floor(
-                                (ev.clientY - col.getBoundingClientRect().top) /
-                                  row,
-                              ),
-                            ),
-                          );
-                        const a = rowAt(e);
-                        setDrag({ day, a, b: a });
-                        const move = (ev: MouseEvent) =>
-                          setDrag({ day, a, b: rowAt(ev) });
-                        const up = (ev: MouseEvent) => {
-                          window.removeEventListener("mousemove", move);
-                          window.removeEventListener("mouseup", up);
-                          setDrag(null);
-                          const b = rowAt(ev);
-                          if (a === b) pickAt(day, a);
-                          else pickAt(day, Math.min(a, b), Math.max(a, b) + 1);
-                        };
-                        window.addEventListener("mousemove", move);
-                        window.addEventListener("mouseup", up);
-                      }}
+                      key={day}
+                      className="shrink-0"
+                      style={{ width: colW, scrollSnapAlign: 'start' }}
                     >
-                      {Array.from({ length: hi - lo }, (_, i) => (
-                        <div
-                          key={i}
-                          className="border-hairline absolute inset-x-0 border-t"
-                          style={{ top: i * 2 * row }}
-                        />
-                      ))}
-                      {isToday && !outside && (
-                        <div
-                          className="absolute inset-x-0 top-0"
-                          style={{
-                            height: y(now),
-                            backgroundImage:
-                              "repeating-linear-gradient(135deg, transparent 0 4px, rgb(128 128 128 / 0.12) 4px 6px)",
-                          }}
-                        />
-                      )}
-                      {free.map((f) => (
-                        <div
-                          key={f.from}
-                          className="absolute inset-x-1 rounded-[7px]"
-                          style={{
-                            top: f.from * row + 1,
-                            height: (f.to - f.from) * row - 2,
-                            background: `color-mix(in srgb, var(--color-accent) ${f.key === "in" ? 34 : 12}%, transparent)`,
-                          }}
-                        />
-                      ))}
-                      {mine.map((b) => (
-                        <div
-                          key={b.startMs}
-                          className="border-hairline bg-surface/70 text-ink-muted absolute inset-x-1 overflow-hidden rounded-[7px] border px-2 py-0.5 text-[11px] leading-tight"
-                          style={{
-                            top: y(b.startMs) + 1,
-                            height: Math.max(
-                              row - 2,
-                              y(b.endMs) - y(b.startMs) - 2,
-                            ),
-                          }}
+                      <div
+                        className="border-hairline flex items-center justify-center gap-1.5 border-b"
+                        style={{ height: HEAD }}
+                      >
+                        <span className="text-ink-muted text-[11px] font-semibold tracking-wide uppercase">
+                          {date.toLocaleDateString(undefined, {
+                            weekday: 'short',
+                          })}
+                        </span>
+                        <span
+                          className={cn(
+                            'flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[14px] font-semibold tabular-nums',
+                            isToday ? 'bg-accent text-white' : 'text-ink',
+                          )}
                         >
-                          <span className="text-ink font-medium">Busy</span>
-                        </div>
-                      ))}
-                      {cells.map((c, r) => (
-                        <div
-                          key={r}
-                          className="absolute inset-x-0"
-                          style={{ top: r * row, height: row }}
-                          title={`${hm(c.startMs)} · ${
-                            c.past
-                              ? outside
-                                ? "not looked up"
-                                : "already passed"
-                              : c.ok
-                                ? "free for everyone ticked"
-                                : c.issues.join(", ")
-                          }`}
-                        />
-                      ))}
-                      {drag?.day === day && (
-                        <div
-                          className="border-accent bg-accent/25 pointer-events-none absolute inset-x-1 z-[3] rounded-[7px] border"
-                          style={{
-                            top: Math.min(drag.a, drag.b) * row,
-                            height: (Math.abs(drag.b - drag.a) + 1) * row,
-                          }}
-                        />
-                      )}
-                      {picks
-                        .filter(
-                          (p) => p.startMs >= day && p.startMs < day + DAY_MS,
-                        )
-                        .map((p) => (
-                          <div
-                            key={p.startMs}
-                            className={cn(
-                              "pointer-events-none absolute inset-x-1 z-[2] overflow-hidden rounded-[7px] px-2 py-0.5 text-[11px] leading-tight font-semibold whitespace-nowrap text-white shadow-[inset_0_0_0_1.5px_rgb(255_255_255/0.5)]",
-                              inviting && clash && !clash.ok
-                                ? "bg-[repeating-linear-gradient(135deg,#e0794a_0_6px,#d0683c_6px_12px)]"
-                                : "bg-accent",
-                            )}
-                            style={{
-                              top: y(p.startMs) + 1,
-                              height: Math.max(
-                                row - 2,
-                                y(p.endMs) - y(p.startMs) - 2,
+                          {date.getDate()}
+                        </span>
+                      </div>
+                      <div
+                        className={cn(
+                          'border-hairline relative border-l',
+                          outside ? 'cursor-not-allowed' : 'cursor-pointer',
+                        )}
+                        style={{
+                          height: bodyH,
+                          backgroundImage: outside
+                            ? 'repeating-linear-gradient(135deg, transparent 0 4px, rgb(128 128 128 / 0.12) 4px 6px)'
+                            : undefined,
+                        }}
+                        onMouseDown={(e) => {
+                          if (e.button !== 0 || outside) return;
+                          e.preventDefault();
+                          // Click for the meeting length, or hold and drag for any length.
+                          const col = e.currentTarget;
+                          const rowAt = (ev: { clientY: number }) =>
+                            Math.max(
+                              0,
+                              Math.min(
+                                rows - 1,
+                                Math.floor((ev.clientY - col.getBoundingClientRect().top) / row),
                               ),
+                            );
+                          const a = rowAt(e);
+                          setDrag({ day, a, b: a });
+                          const move = (ev: MouseEvent) => setDrag({ day, a, b: rowAt(ev) });
+                          const up = (ev: MouseEvent) => {
+                            window.removeEventListener('mousemove', move);
+                            window.removeEventListener('mouseup', up);
+                            setDrag(null);
+                            const b = rowAt(ev);
+                            if (a === b) pickAt(day, a);
+                            else pickAt(day, Math.min(a, b), Math.max(a, b) + 1);
+                          };
+                          window.addEventListener('mousemove', move);
+                          window.addEventListener('mouseup', up);
+                        }}
+                      >
+                        {Array.from({ length: hi - lo }, (_, i) => (
+                          <div
+                            key={i}
+                            className="border-hairline absolute inset-x-0 border-t"
+                            style={{ top: i * 2 * row }}
+                          />
+                        ))}
+                        {isToday && !outside && (
+                          <div
+                            className="absolute inset-x-0 top-0"
+                            style={{
+                              height: y(now),
+                              backgroundImage:
+                                'repeating-linear-gradient(135deg, transparent 0 4px, rgb(128 128 128 / 0.12) 4px 6px)',
+                            }}
+                          />
+                        )}
+                        {free.map((f) => (
+                          <div
+                            key={f.from}
+                            className="absolute inset-x-1 rounded-[7px]"
+                            style={{
+                              top: f.from * row + 1,
+                              height: (f.to - f.from) * row - 2,
+                              background: `color-mix(in srgb, var(--color-accent) ${f.key === 'in' ? 34 : 12}%, transparent)`,
+                            }}
+                          />
+                        ))}
+                        {mine.map((b) => (
+                          <div
+                            key={b.startMs}
+                            className="border-hairline bg-surface/70 text-ink-muted absolute inset-x-1 overflow-hidden rounded-[7px] border px-2 py-0.5 text-[11px] leading-tight"
+                            style={{
+                              top: y(b.startMs) + 1,
+                              height: Math.max(row - 2, y(b.endMs) - y(b.startMs) - 2),
                             }}
                           >
-                            {hm(p.startMs)}
-                            {p.endMs - p.startMs > STEP && `–${hm(p.endMs)}`}
+                            <span className="text-ink font-medium">Busy</span>
                           </div>
                         ))}
+                        {cells.map((c, r) => (
+                          <div
+                            key={r}
+                            className="absolute inset-x-0"
+                            style={{ top: r * row, height: row }}
+                            title={`${hm(c.startMs)} · ${
+                              c.past
+                                ? outside
+                                  ? 'not looked up'
+                                  : 'already passed'
+                                : c.ok
+                                  ? 'free for everyone ticked'
+                                  : c.issues.join(', ')
+                            }`}
+                          />
+                        ))}
+                        {drag?.day === day && (
+                          <div
+                            className="border-accent bg-accent/25 pointer-events-none absolute inset-x-1 z-[3] rounded-[7px] border"
+                            style={{
+                              top: Math.min(drag.a, drag.b) * row,
+                              height: (Math.abs(drag.b - drag.a) + 1) * row,
+                            }}
+                          />
+                        )}
+                        {picks
+                          .filter((p) => p.startMs >= day && p.startMs < day + DAY_MS)
+                          .map((p) => (
+                            <div
+                              key={p.startMs}
+                              className={cn(
+                                'pointer-events-none absolute inset-x-1 z-[2] overflow-hidden rounded-[7px] px-2 py-0.5 text-[11px] leading-tight font-semibold whitespace-nowrap text-white shadow-[inset_0_0_0_1.5px_rgb(255_255_255/0.5)]',
+                                inviting && clash && !clash.ok
+                                  ? 'bg-[repeating-linear-gradient(135deg,#e0794a_0_6px,#d0683c_6px_12px)]'
+                                  : 'bg-accent',
+                              )}
+                              style={{
+                                top: y(p.startMs) + 1,
+                                height: Math.max(row - 2, y(p.endMs) - y(p.startMs) - 2),
+                              }}
+                            >
+                              {hm(p.startMs)}
+                              {p.endMs - p.startMs > STEP && `–${hm(p.endMs)}`}
+                            </div>
+                          ))}
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
-          </div>
-          {clash && !clash.ok && (
-            <div className="mx-3 mb-3 flex items-center gap-3 rounded-[10px] border border-[#e0794a]/40 bg-[#e0794a]/12 px-3 py-2 text-[12.5px]">
-              <span className="min-w-0 flex-1">
-                <span className="font-semibold text-[#e0794a]">
-                  {clashLine(clash.issues)} at {hm(pick!.startMs)}.
-                </span>{" "}
-                {next
-                  ? `Next time free for everyone: ${new Date(next.startMs).toLocaleDateString(undefined, { weekday: "short" })} ${hm(next.startMs)}.`
-                  : "No later time this week suits everyone."}
-              </span>
-              {next && (
-                <button
-                  onClick={() => setPicks([{ ...next, outsideMine: false }])}
-                  className="bg-accent shrink-0 rounded-[8px] px-3 py-1 text-[12px] font-semibold text-white"
-                >
-                  Move
-                </button>
-              )}
-            </div>
-          )}
+            {clash && !clash.ok && (
+              <div className="mx-3 mb-3 flex items-center gap-3 rounded-[10px] border border-[#e0794a]/40 bg-[#e0794a]/12 px-3 py-2 text-[12.5px]">
+                <span className="min-w-0 flex-1">
+                  <span className="font-semibold text-[#e0794a]">
+                    {clashLine(clash.issues)} at {hm(pick!.startMs)}.
+                  </span>{' '}
+                  {next
+                    ? `Next time free for everyone: ${new Date(next.startMs).toLocaleDateString(undefined, { weekday: 'short' })} ${hm(next.startMs)}.`
+                    : 'No later time this week suits everyone.'}
+                </span>
+                {next && (
+                  <button
+                    onClick={() => setPicks([{ ...next, outsideMine: false }])}
+                    className="bg-accent shrink-0 rounded-[8px] px-3 py-1 text-[12px] font-semibold text-white"
+                  >
+                    Move
+                  </button>
+                )}
+              </div>
+            )}
           </div>
           {form && (
             <InvitePanel
@@ -993,7 +911,7 @@ export function PeopleCalendar({
               setForm={(fn) => setForm((f) => (f ? fn(f) : f))}
               slot={pick}
               choices={choices}
-              onClose={closeInvite}
+              onClose={startInvite ? onClose : closeInvite}
             />
           )}
         </div>
@@ -1003,14 +921,12 @@ export function PeopleCalendar({
           <span className="text-ink-muted min-w-0 flex-1 truncate text-[12.5px]">
             {inviting
               ? guests.length
-                ? `Google sends ${guests.map(firstName).join(", ")} a calendar invite${calendarLabel ? ` from ${calendarLabel}` : ""}`
-                : "Add people to send them an invite, or keep it just for you"
-              : (added.length
-                  ? `${added.map(firstName).join(", ")} will be added to Cc. `
-                  : "") +
+                ? `Google sends ${guests.map(firstName).join(', ')} a calendar invite${calendarLabel ? ` from ${calendarLabel}` : ''}`
+                : 'Add people to send them an invite, or keep it just for you'
+              : (added.length ? `${added.map(firstName).join(', ')} will be added to Cc. ` : '') +
                 (hidden.length
-                  ? `${hidden.map(firstName).join(", ")} ${hidden.length > 1 ? "don’t" : "doesn’t"} share a calendar, so only their working hours count`
-                  : "Click a free spot to pick it, click a pick to drop it")}
+                  ? `${hidden.map(firstName).join(', ')} ${hidden.length > 1 ? 'don’t' : 'doesn’t'} share a calendar, so only their working hours count`
+                  : 'Click a free spot to pick it, click a pick to drop it')}
           </span>
           <button
             onClick={onClose}
@@ -1023,19 +939,19 @@ export function PeopleCalendar({
               onClick={() =>
                 onDone?.(
                   picks,
-                  added.map((p) => ({ name: p.name ?? "", email: p.email })),
+                  added.map((p) => ({ name: p.name ?? '', email: p.email })),
                 )
               }
               className={cn(
-                "rounded-[9px] px-3.5 py-2 text-[13px] font-semibold",
-                invite ? "bg-sunken text-ink" : "bg-accent text-white",
+                'rounded-[9px] px-3.5 py-2 text-[13px] font-semibold',
+                invite ? 'bg-sunken text-ink' : 'bg-accent text-white',
               )}
             >
               {inviting
-                ? "Add to reply instead"
+                ? 'Add to reply instead'
                 : picks.length
-                  ? `Add ${picks.length} time${picks.length > 1 ? "s" : ""} to reply`
-                  : "Done"}
+                  ? `Add ${picks.length} time${picks.length > 1 ? 's' : ''} to reply`
+                  : 'Done'}
             </button>
           )}
           {invite &&
@@ -1045,14 +961,14 @@ export function PeopleCalendar({
                 disabled={sending || !pick || form.writing}
                 className="bg-accent flex items-center gap-2 rounded-[9px] px-3.5 py-2 text-[13px] font-semibold text-white disabled:opacity-60"
               >
-                {sending ? "Sending…" : guests.length ? "Send invite" : "Add event"}
+                {sending ? 'Sending…' : guests.length ? 'Send invite' : 'Add event'}
                 <span className="rounded border border-white/40 px-1 text-[11px]">⌘↩</span>
               </button>
             ) : (
               <button
                 onClick={openInvite}
                 disabled={!picks.length}
-                title={picks.length ? undefined : "Pick a time first"}
+                title={picks.length ? undefined : 'Pick a time first'}
                 className="bg-accent rounded-[9px] px-3.5 py-2 text-[13px] font-semibold text-white disabled:opacity-50"
               >
                 Create invite…
