@@ -1,36 +1,51 @@
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { toast } from 'sonner';
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
+import { toast } from "sonner";
 import {
   cellStatus,
   mergeIntervals,
   type GroupSlot,
   type Participant,
-} from '../../lib/availability';
-import { cn, hueOf, initials } from '../../lib/utils';
-import type { AvailabilityGrid } from '../../state/availability';
-import { useTimesCalendarOpen } from './TimesCalendar';
+} from "../../lib/availability";
+import type { Address, PersonFreeBusy } from "@app/shared";
+import { api } from "../../lib/api";
+import { cn, hueOf, initials } from "../../lib/utils";
+import type { AvailabilityGrid } from "../../state/availability";
+import { useTimesCalendarOpen } from "./TimesCalendar";
 
 const STEP = 30 * 60_000;
 const DAY_MS = 86_400_000;
 const PAGE = 5; // weekdays shown at once
 const HEAD = 40; // px of the day header row
 const MIN_ROW = 18; // px per half hour, at the least
+const LABEL = 52; // px of the hour labels
 
 function hm(ms: number): string {
-  return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(ms);
+  return new Intl.DateTimeFormat(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(ms);
 }
 
 function hourLabel(ms: number): string {
-  return new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).format(ms).toLowerCase();
+  return new Intl.DateTimeFormat(undefined, { hour: "numeric" })
+    .format(ms)
+    .toLowerCase();
 }
 
 /** "4 – 8 January 2027", or "29 June – 3 July 2026" across months. */
 function rangeLabel(a: number, b: number): string {
   const da = new Date(a);
   const db = new Date(b);
-  const month = (d: Date) => d.toLocaleDateString(undefined, { month: 'long' });
+  const month = (d: Date) => d.toLocaleDateString(undefined, { month: "long" });
   if (da.getMonth() === db.getMonth()) {
     return `${da.getDate()} – ${db.getDate()} ${month(db)} ${db.getFullYear()}`;
   }
@@ -46,7 +61,9 @@ function Face({ label }: { label: string }) {
   return (
     <span
       className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] text-[10px] font-bold text-white"
-      style={{ background: `linear-gradient(135deg, hsl(${h} 62% 58%), hsl(${(h + 40) % 360} 62% 48%))` }}
+      style={{
+        background: `linear-gradient(135deg, hsl(${h} 62% 58%), hsl(${(h + 40) % 360} 62% 48%))`,
+      }}
     >
       {initials(label)}
     </span>
@@ -63,6 +80,88 @@ function runs<T>(keys: (T | null)[]): { from: number; to: number; key: T }[] {
     else out.push({ from: i, to: i + 1, key: k });
   });
   return out;
+}
+
+/** "Add someone": type a name or address, pick from your contacts or press Enter. */
+function AddPerson({ onAdd }: { onAdd: (a: Address) => void }) {
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
+  const [hits, setHits] = useState<Address[]>([]);
+  const [hi, setHi] = useState(0);
+  useEffect(() => {
+    const query = q.trim();
+    if (query.length < 2) return;
+    let live = true;
+    void api.query("contacts:suggest", { query, limit: 6 }).then((rows) => {
+      if (live) {
+        setHits(rows);
+        setHi(0);
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [q]);
+  const shown = q.trim().length >= 2 ? hits : [];
+  const add = (a: Address) => {
+    onAdd(a);
+    setQ("");
+    setHits([]);
+  };
+  return (
+    <div className="relative mt-1.5 px-1">
+      <input
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setTimeout(() => setOpen(false), 120)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            setHi((i) => Math.min(shown.length - 1, i + 1));
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            setHi((i) => Math.max(0, i - 1));
+          } else if (e.key === "Enter") {
+            e.preventDefault();
+            const pick = shown[hi];
+            if (pick) add(pick);
+            else if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(q.trim()))
+              add({ name: "", email: q.trim() });
+          }
+        }}
+        placeholder="+ Add someone"
+        aria-label="Add someone"
+        className="border-hairline placeholder:text-ink-muted focus:border-accent/60 w-full rounded-[9px] border bg-transparent px-2.5 py-1.5 text-[13px] outline-none"
+      />
+      {open && shown.length > 0 && (
+        <div className="border-hairline bg-surface absolute inset-x-1 top-full z-10 mt-1 overflow-hidden rounded-[10px] border shadow-lg">
+          {shown.map((a, i) => (
+            <button
+              key={a.email}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                add(a);
+              }}
+              className={cn(
+                "block w-full px-2.5 py-1.5 text-left",
+                i === hi && "bg-sunken",
+              )}
+            >
+              <span className="block truncate text-[12.5px]">
+                {a.name || a.email}
+              </span>
+              {a.name && (
+                <span className="text-ink-faint block truncate text-[11px]">
+                  {a.email}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -82,12 +181,19 @@ export function PeopleCalendar({
   grid: AvailabilityGrid;
   people: Participant[];
   initial: GroupSlot[];
-  onDone: (picks: GroupSlot[]) => void;
+  onDone: (picks: GroupSlot[], cc: Address[]) => void;
   onClose: () => void;
 }) {
   const [picks, setPicks] = useState<GroupSlot[]>(initial);
   const [withMe, setWithMe] = useState(true);
   const [off, setOff] = useState<Set<string>>(() => new Set());
+  // People added here: their free/busy counts, and they join the reply's Cc.
+  const [added, setAdded] = useState<Participant[]>([]);
+  const [drag, setDrag] = useState<{
+    day: number;
+    a: number;
+    b: number;
+  } | null>(null);
   const [now] = useState(() => Date.now());
   const [viewH, setViewH] = useState(() => window.innerHeight);
 
@@ -95,18 +201,18 @@ export function PeopleCalendar({
   useEffect(() => {
     useTimesCalendarOpen.setState(true, true);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== "Escape") return;
       e.preventDefault();
       e.stopImmediatePropagation();
       onClose();
     };
     const onResize = () => setViewH(window.innerHeight);
-    window.addEventListener('keydown', onKey, true);
-    window.addEventListener('resize', onResize);
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("resize", onResize);
     return () => {
       useTimesCalendarOpen.setState(false, true);
-      window.removeEventListener('keydown', onKey, true);
-      window.removeEventListener('resize', onResize);
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("resize", onResize);
     };
   }, [onClose]);
 
@@ -116,37 +222,86 @@ export function PeopleCalendar({
     for (const d of grid.days) {
       const date = new Date(d);
       const back = (date.getDay() + 6) % 7;
-      const mon = new Date(date.getFullYear(), date.getMonth(), date.getDate() - back).getTime();
+      const mon = new Date(
+        date.getFullYear(),
+        date.getMonth(),
+        date.getDate() - back,
+      ).getTime();
       if (!mondays.includes(mon)) mondays.push(mon);
     }
     return mondays.map((mon) =>
       Array.from({ length: PAGE }, (_, i) => {
         const m = new Date(mon);
-        return new Date(m.getFullYear(), m.getMonth(), m.getDate() + i).getTime();
+        return new Date(
+          m.getFullYear(),
+          m.getMonth(),
+          m.getDate() + i,
+        ).getTime();
       }),
     );
   }, [grid.days]);
   const known = (day: number) => grid.days.includes(day);
+  const days = useMemo(() => weeks.flat(), [weeks]);
   // Open on the week of the first pick, else the first chosen day.
-  const [week, setWeek] = useState(() => {
+  const [startWeek] = useState(() => {
     const target = initial[0]?.startMs ?? grid.chosenDays[0];
-    const i = target === undefined ? 0 : weeks.findIndex((w) => target >= w[0]! && target < w[PAGE - 1]! + DAY_MS);
+    const i =
+      target === undefined
+        ? 0
+        : weeks.findIndex(
+            (w) => target >= w[0]! && target < w[PAGE - 1]! + DAY_MS,
+          );
     return i < 0 ? 0 : i;
   });
-  const shown = weeks[week] ?? [];
+  // The days scroll sideways, five at a time on screen, snapping to a day.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [colW, setColW] = useState(0);
+  const [first, setFirst] = useState(startWeek * PAGE);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const measure = () =>
+      setColW(Math.max(80, (el.clientWidth - LABEL) / PAGE));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const placed = useRef(false);
+  useLayoutEffect(() => {
+    if (!colW || placed.current || !scrollRef.current) return;
+    placed.current = true;
+    scrollRef.current.scrollLeft = startWeek * PAGE * colW;
+  }, [colW, startWeek]);
+  const scrollToDay = (i: number) =>
+    scrollRef.current?.scrollTo({
+      left: Math.max(0, Math.min(days.length - PAGE, i)) * colW,
+      behavior: "smooth",
+    });
+  const shown = days.slice(first, first + PAGE);
 
   const lo = Math.max(6, Math.floor(grid.startHour - 1));
   const hi = Math.min(22, Math.ceil(grid.endHour + 1));
   const rows = (hi - lo) * 2;
   const modalH = Math.min(760, viewH - 48);
-  const row = Math.max(MIN_ROW, Math.floor((modalH - 64 - 64 - HEAD - 12) / rows));
+  const row = Math.max(
+    MIN_ROW,
+    Math.floor((modalH - 64 - 64 - HEAD - 12) / rows),
+  );
   const bodyH = rows * row;
   const at = (day: number, r: number) => {
     const d = new Date(day);
-    return new Date(d.getFullYear(), d.getMonth(), d.getDate(), lo, r * 30).getTime();
+    return new Date(
+      d.getFullYear(),
+      d.getMonth(),
+      d.getDate(),
+      lo,
+      r * 30,
+    ).getTime();
   };
 
-  const selected = people.filter((p) => !off.has(p.email));
+  const everybody = [...people, ...added];
+  const selected = everybody.filter((p) => !off.has(p.email));
   const ctx = {
     myBusy: withMe ? grid.myBusy : [],
     participants: selected,
@@ -164,42 +319,84 @@ export function PeopleCalendar({
     });
 
   const pickAt = useCallback(
-    (day: number, r: number) => {
+    (day: number, r: number, endRow?: number) => {
       const startMs = at(day, r);
       const hit = picks.find((p) => p.startMs <= startMs && startMs < p.endMs);
-      if (hit) {
+      if (hit && endRow === undefined) {
         setPicks(picks.filter((p) => p !== hit));
         return;
       }
       if (startMs < now) {
-        toast('That time has already passed.');
+        toast("That time has already passed.");
         return;
       }
-      const slot = { startMs, endMs: startMs + grid.durationMin * 60_000 };
+      const slot = {
+        startMs,
+        endMs:
+          endRow === undefined
+            ? startMs + grid.durationMin * 60_000
+            : at(day, endRow),
+      };
       const status = cellStatus(slot, ctx);
-      if (!status.ok) toast(`Heads up: ${status.issues.join(', ')}.`);
+      if (!status.ok) toast(`Heads up: ${status.issues.join(", ")}.`);
       setPicks(
         [
-          ...picks.filter((p) => p.endMs <= slot.startMs || p.startMs >= slot.endMs),
+          ...picks.filter(
+            (p) => p.endMs <= slot.startMs || p.startMs >= slot.endMs,
+          ),
           { ...slot, outsideMine: !status.inWindow },
         ].sort((a, b) => a.startMs - b.startMs),
       );
     },
     // at/ctx are derived from the props and state listed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [picks, now, grid, withMe, off, lo],
+    [picks, now, grid, withMe, off, lo, added],
   );
 
   const everyone = [
-    { key: 'me', label: 'You', sub: 'Your calendars', on: withMe, flip: () => setWithMe((v) => !v) },
-    ...people.map((p) => ({
+    {
+      key: "me",
+      label: "You",
+      sub: "Your calendars",
+      on: withMe,
+      flip: () => setWithMe((v) => !v),
+      remove: undefined as (() => void) | undefined,
+    },
+    ...everybody.map((p) => ({
       key: p.email,
       label: p.name || p.email,
-      sub: !p.busy ? 'Calendar not shared' : p.name ? p.email : '',
+      sub: !p.busy ? "Calendar not shared" : p.name ? p.email : "",
       on: !off.has(p.email),
       flip: () => toggle(p.email),
+      remove: added.includes(p)
+        ? () => setAdded((a) => a.filter((x) => x !== p))
+        : undefined,
     })),
   ];
+  const addPerson = async (who: Address) => {
+    const email = who.email.trim().toLowerCase();
+    if (
+      !email.includes("@") ||
+      everybody.some((p) => p.email.toLowerCase() === email)
+    )
+      return;
+    const startMs = days[0] ?? now;
+    const endMs = (days[days.length - 1] ?? now) + DAY_MS;
+    const fb = await api
+      .query("calendar:freebusy", { emails: [email], startMs, endMs })
+      .catch(() => ({}) as Record<string, PersonFreeBusy>);
+    const mine = fb[email];
+    setAdded((a) => [
+      ...a,
+      {
+        email,
+        name: who.name || undefined,
+        timeZone: mine?.timeZone ?? null,
+        zoneSource: mine?.timeZone ? "google" : undefined,
+        busy: mine?.busy ?? null,
+      },
+    ]);
+  };
 
   return createPortal(
     <div
@@ -220,31 +417,37 @@ export function PeopleCalendar({
           </span>
           <span className="flex-1" />
           <button
-            onClick={() => setWeek((w) => Math.max(0, w - 1))}
-            disabled={week === 0}
-            aria-label="Earlier week"
+            onClick={() => scrollToDay(first - PAGE)}
+            disabled={first === 0}
+            aria-label="Earlier days"
             className="text-ink-muted hover:text-ink hover:bg-sunken rounded-md p-1 disabled:opacity-30"
           >
             <ChevronLeft size={16} />
           </button>
           <button
-            onClick={() => setWeek(0)}
+            onClick={() => scrollToDay(0)}
             className="bg-sunken text-ink rounded-md px-2.5 py-1 text-[12.5px] font-semibold"
           >
             This week
           </button>
           <button
-            onClick={() => setWeek((w) => Math.min(weeks.length - 1, w + 1))}
-            disabled={week >= weeks.length - 1}
-            aria-label="Later week"
+            onClick={() => scrollToDay(first + PAGE)}
+            disabled={first + PAGE >= days.length}
+            aria-label="Later days"
             className="text-ink-muted hover:text-ink hover:bg-sunken rounded-md p-1 disabled:opacity-30"
           >
             <ChevronRight size={16} />
           </button>
           <span className="min-w-[180px] text-[13.5px] font-semibold whitespace-nowrap tabular-nums">
-            {shown.length ? rangeLabel(shown[0]!, shown[shown.length - 1]!) : ''}
+            {shown.length
+              ? rangeLabel(shown[0]!, shown[shown.length - 1]!)
+              : ""}
           </span>
-          <button onClick={onClose} aria-label="Close" className="text-ink-faint hover:text-ink rounded-md p-1">
+          <button
+            onClick={onClose}
+            aria-label="Close"
+            className="text-ink-faint hover:text-ink rounded-md p-1"
+          >
             <X size={16} />
           </button>
         </div>
@@ -252,41 +455,73 @@ export function PeopleCalendar({
         <div className="flex min-h-0 flex-1">
           {/* Everyone on the email, with a tick box each. */}
           <div className="border-hairline flex w-[220px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r p-3">
-            <p className="text-ink-muted mx-2 mt-1 mb-1.5 text-[11.5px] font-semibold">On this email</p>
+            <p className="text-ink-muted mx-2 mt-1 mb-1.5 text-[11.5px] font-semibold">
+              On this email
+            </p>
             {everyone.map((p) => (
-              <button
-                key={p.key}
-                onClick={p.flip}
-                aria-pressed={p.on}
-                className="hover:bg-sunken/70 flex w-full items-center gap-2.5 rounded-[9px] px-2 py-1.5 text-left"
-              >
-                <span
-                  className={cn(
-                    'flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px] border-[1.5px]',
-                    p.on ? 'bg-accent border-accent' : 'border-ink-faint',
-                  )}
+              <div key={p.key} className="group relative">
+                <button
+                  onClick={p.flip}
+                  aria-pressed={p.on}
+                  className="hover:bg-sunken/70 flex w-full items-center gap-2.5 rounded-[9px] px-2 py-1.5 text-left"
                 >
-                  {p.on && (
-                    <svg width="9" height="7" viewBox="0 0 9 7" aria-hidden>
-                      <path d="M1 3.5 3.5 6 8 1" fill="none" stroke="white" strokeWidth="1.8" />
-                    </svg>
-                  )}
-                </span>
-                <span className={cn('flex min-w-0 flex-1 items-center gap-2.5', !p.on && 'opacity-40')}>
-                  <Face label={p.label} />
-                  <span className="min-w-0 leading-tight">
-                    <span className="block truncate text-[13px]">{p.label}</span>
-                    {p.sub && <span className="text-ink-faint block truncate text-[11px]">{p.sub}</span>}
+                  <span
+                    className={cn(
+                      "flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px] border-[1.5px]",
+                      p.on ? "bg-accent border-accent" : "border-ink-faint",
+                    )}
+                  >
+                    {p.on && (
+                      <svg width="9" height="7" viewBox="0 0 9 7" aria-hidden>
+                        <path
+                          d="M1 3.5 3.5 6 8 1"
+                          fill="none"
+                          stroke="white"
+                          strokeWidth="1.8"
+                        />
+                      </svg>
+                    )}
                   </span>
-                </span>
-              </button>
+                  <span
+                    className={cn(
+                      "flex min-w-0 flex-1 items-center gap-2.5",
+                      !p.on && "opacity-40",
+                    )}
+                  >
+                    <Face label={p.label} />
+                    <span className="min-w-0 leading-tight">
+                      <span className="block truncate text-[13px]">
+                        {p.label}
+                      </span>
+                      {p.sub && (
+                        <span className="text-ink-faint block truncate text-[11px]">
+                          {p.sub}
+                        </span>
+                      )}
+                    </span>
+                  </span>
+                </button>
+                {p.remove && (
+                  <button
+                    onClick={p.remove}
+                    aria-label={`Remove ${p.label}`}
+                    className="text-ink-faint hover:text-ink absolute top-1/2 right-1.5 hidden -translate-y-1/2 rounded p-0.5 group-hover:block"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
             ))}
+            <AddPerson onAdd={(a) => void addPerson(a)} />
             <span className="flex-1" />
             <div className="text-ink-muted flex flex-col gap-1.5 px-2 pt-3 text-[11.5px]">
               <span className="flex items-center gap-2">
                 <span
                   className="h-3 w-3 rounded-[3px]"
-                  style={{ background: 'color-mix(in srgb, var(--color-accent) 34%, transparent)' }}
+                  style={{
+                    background:
+                      "color-mix(in srgb, var(--color-accent) 34%, transparent)",
+                  }}
                 />
                 Free for everyone ticked
               </span>
@@ -302,17 +537,27 @@ export function PeopleCalendar({
           </div>
 
           {/* The week. */}
-          <div className="min-w-0 flex-1 overflow-y-auto px-3 pb-3">
-            <div className="flex">
-              <div className="w-[52px] shrink-0">
+          <div
+            ref={scrollRef}
+            onScroll={(e) =>
+              colW && setFirst(Math.round(e.currentTarget.scrollLeft / colW))
+            }
+            className="no-scrollbar min-w-0 flex-1 overflow-auto overscroll-contain pr-3 pb-3"
+            style={{ scrollSnapType: "x mandatory", scrollPaddingLeft: LABEL }}
+          >
+            <div className="flex" style={{ width: LABEL + colW * days.length }}>
+              <div
+                className="bg-surface/80 sticky left-0 z-[3] shrink-0 backdrop-blur"
+                style={{ width: LABEL }}
+              >
                 <div style={{ height: HEAD }} />
                 <div className="relative" style={{ height: bodyH }}>
                   {Array.from({ length: hi - lo }, (_, i) => (
                     <span
                       key={i}
                       className={cn(
-                        'text-ink-faint absolute right-2 text-[11px] whitespace-nowrap tabular-nums',
-                        i === 0 ? 'translate-y-0' : '-translate-y-1/2',
+                        "text-ink-faint absolute right-2 text-[11px] whitespace-nowrap tabular-nums",
+                        i === 0 ? "translate-y-0" : "-translate-y-1/2",
                       )}
                       style={{ top: i * 2 * row }}
                     >
@@ -321,7 +566,7 @@ export function PeopleCalendar({
                   ))}
                 </div>
               </div>
-              {shown.map((day) => {
+              {days.map((day) => {
                 const date = new Date(day);
                 const isToday = day <= now && now < day + DAY_MS;
                 const outside = !known(day);
@@ -333,46 +578,97 @@ export function PeopleCalendar({
                     ...cellStatus({ startMs, endMs: startMs + STEP }, ctx),
                   };
                 });
-                const free = runs(cells.map((c) => (c.ok && !c.past ? (c.inWindow ? 'in' : 'out') : null)));
+                const free = runs(
+                  cells.map((c) =>
+                    c.ok && !c.past ? (c.inWindow ? "in" : "out") : null,
+                  ),
+                );
                 const mine = withMe
-                  ? mergeIntervals(grid.myBusy.filter((b) => b.startMs < at(day, rows) && b.endMs > at(day, 0)))
+                  ? mergeIntervals(
+                      grid.myBusy.filter(
+                        (b) =>
+                          b.startMs < at(day, rows) && b.endMs > at(day, 0),
+                      ),
+                    )
                   : [];
-                const y = (ms: number) => Math.max(0, Math.min(bodyH, ((ms - at(day, 0)) / STEP) * row));
+                const y = (ms: number) =>
+                  Math.max(
+                    0,
+                    Math.min(bodyH, ((ms - at(day, 0)) / STEP) * row),
+                  );
                 return (
-                  <div key={day} className="min-w-0 flex-1">
+                  <div
+                    key={day}
+                    className="shrink-0"
+                    style={{ width: colW, scrollSnapAlign: "start" }}
+                  >
                     <div
                       className="border-hairline flex items-center justify-center gap-1.5 border-b"
                       style={{ height: HEAD }}
                     >
                       <span className="text-ink-muted text-[11px] font-semibold tracking-wide uppercase">
-                        {date.toLocaleDateString(undefined, { weekday: 'short' })}
+                        {date.toLocaleDateString(undefined, {
+                          weekday: "short",
+                        })}
                       </span>
                       <span
                         className={cn(
-                          'flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[14px] font-semibold tabular-nums',
-                          isToday ? 'bg-accent text-white' : 'text-ink',
+                          "flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[14px] font-semibold tabular-nums",
+                          isToday ? "bg-accent text-white" : "text-ink",
                         )}
                       >
                         {date.getDate()}
                       </span>
                     </div>
                     <div
-                      className={cn('border-hairline relative border-l', outside ? 'cursor-not-allowed' : 'cursor-pointer')}
+                      className={cn(
+                        "border-hairline relative border-l",
+                        outside ? "cursor-not-allowed" : "cursor-pointer",
+                      )}
                       style={{
                         height: bodyH,
                         backgroundImage: outside
-                          ? 'repeating-linear-gradient(135deg, transparent 0 4px, rgb(128 128 128 / 0.12) 4px 6px)'
+                          ? "repeating-linear-gradient(135deg, transparent 0 4px, rgb(128 128 128 / 0.12) 4px 6px)"
                           : undefined,
                       }}
                       onMouseDown={(e) => {
                         if (e.button !== 0 || outside) return;
                         e.preventDefault();
-                        const r = Math.floor((e.clientY - e.currentTarget.getBoundingClientRect().top) / row);
-                        pickAt(day, Math.max(0, Math.min(rows - 1, r)));
+                        // Click for the meeting length, or hold and drag for any length.
+                        const col = e.currentTarget;
+                        const rowAt = (ev: { clientY: number }) =>
+                          Math.max(
+                            0,
+                            Math.min(
+                              rows - 1,
+                              Math.floor(
+                                (ev.clientY - col.getBoundingClientRect().top) /
+                                  row,
+                              ),
+                            ),
+                          );
+                        const a = rowAt(e);
+                        setDrag({ day, a, b: a });
+                        const move = (ev: MouseEvent) =>
+                          setDrag({ day, a, b: rowAt(ev) });
+                        const up = (ev: MouseEvent) => {
+                          window.removeEventListener("mousemove", move);
+                          window.removeEventListener("mouseup", up);
+                          setDrag(null);
+                          const b = rowAt(ev);
+                          if (a === b) pickAt(day, a);
+                          else pickAt(day, Math.min(a, b), Math.max(a, b) + 1);
+                        };
+                        window.addEventListener("mousemove", move);
+                        window.addEventListener("mouseup", up);
                       }}
                     >
                       {Array.from({ length: hi - lo }, (_, i) => (
-                        <div key={i} className="border-hairline absolute inset-x-0 border-t" style={{ top: i * 2 * row }} />
+                        <div
+                          key={i}
+                          className="border-hairline absolute inset-x-0 border-t"
+                          style={{ top: i * 2 * row }}
+                        />
                       ))}
                       {isToday && !outside && (
                         <div
@@ -380,7 +676,7 @@ export function PeopleCalendar({
                           style={{
                             height: y(now),
                             backgroundImage:
-                              'repeating-linear-gradient(135deg, transparent 0 4px, rgb(128 128 128 / 0.12) 4px 6px)',
+                              "repeating-linear-gradient(135deg, transparent 0 4px, rgb(128 128 128 / 0.12) 4px 6px)",
                           }}
                         />
                       )}
@@ -391,7 +687,7 @@ export function PeopleCalendar({
                           style={{
                             top: f.from * row + 1,
                             height: (f.to - f.from) * row - 2,
-                            background: `color-mix(in srgb, var(--color-accent) ${f.key === 'in' ? 34 : 12}%, transparent)`,
+                            background: `color-mix(in srgb, var(--color-accent) ${f.key === "in" ? 34 : 12}%, transparent)`,
                           }}
                         />
                       ))}
@@ -399,7 +695,13 @@ export function PeopleCalendar({
                         <div
                           key={b.startMs}
                           className="border-hairline bg-surface/70 text-ink-muted absolute inset-x-1 overflow-hidden rounded-[7px] border px-2 py-0.5 text-[11px] leading-tight"
-                          style={{ top: y(b.startMs) + 1, height: Math.max(row - 2, y(b.endMs) - y(b.startMs) - 2) }}
+                          style={{
+                            top: y(b.startMs) + 1,
+                            height: Math.max(
+                              row - 2,
+                              y(b.endMs) - y(b.startMs) - 2,
+                            ),
+                          }}
                         >
                           <span className="text-ink font-medium">Busy</span>
                         </div>
@@ -410,19 +712,43 @@ export function PeopleCalendar({
                           className="absolute inset-x-0"
                           style={{ top: r * row, height: row }}
                           title={`${hm(c.startMs)} · ${
-                            c.past ? (outside ? 'not looked up' : 'already passed') : c.ok ? 'free for everyone ticked' : c.issues.join(', ')
+                            c.past
+                              ? outside
+                                ? "not looked up"
+                                : "already passed"
+                              : c.ok
+                                ? "free for everyone ticked"
+                                : c.issues.join(", ")
                           }`}
                         />
                       ))}
+                      {drag?.day === day && (
+                        <div
+                          className="border-accent bg-accent/25 pointer-events-none absolute inset-x-1 z-[3] rounded-[7px] border"
+                          style={{
+                            top: Math.min(drag.a, drag.b) * row,
+                            height: (Math.abs(drag.b - drag.a) + 1) * row,
+                          }}
+                        />
+                      )}
                       {picks
-                        .filter((p) => p.startMs >= day && p.startMs < day + DAY_MS)
+                        .filter(
+                          (p) => p.startMs >= day && p.startMs < day + DAY_MS,
+                        )
                         .map((p) => (
                           <div
                             key={p.startMs}
                             className="bg-accent pointer-events-none absolute inset-x-1 z-[2] overflow-hidden rounded-[7px] px-2 py-0.5 text-[11px] leading-tight font-semibold whitespace-nowrap text-white shadow-[inset_0_0_0_1.5px_rgb(255_255_255/0.5)]"
-                            style={{ top: y(p.startMs) + 1, height: Math.max(row - 2, y(p.endMs) - y(p.startMs) - 2) }}
+                            style={{
+                              top: y(p.startMs) + 1,
+                              height: Math.max(
+                                row - 2,
+                                y(p.endMs) - y(p.startMs) - 2,
+                              ),
+                            }}
                           >
                             {hm(p.startMs)}
+                            {p.endMs - p.startMs > STEP && `–${hm(p.endMs)}`}
                           </div>
                         ))}
                     </div>
@@ -436,18 +762,31 @@ export function PeopleCalendar({
         {/* Footer: who isn't counted, then the actions. */}
         <div className="border-hairline flex h-16 shrink-0 items-center gap-3 border-t px-5">
           <span className="text-ink-muted min-w-0 flex-1 truncate text-[12.5px]">
+            {added.length
+              ? `${added.map(firstName).join(", ")} will be added to Cc. `
+              : ""}
             {hidden.length
-              ? `${hidden.map(firstName).join(', ')} ${hidden.length > 1 ? 'don’t' : 'doesn’t'} share a calendar, so only their working hours count`
-              : 'Click a free spot to pick it, click a pick to drop it'}
+              ? `${hidden.map(firstName).join(", ")} ${hidden.length > 1 ? "don’t" : "doesn’t"} share a calendar, so only their working hours count`
+              : "Click a free spot to pick it, click a pick to drop it"}
           </span>
-          <button onClick={onClose} className="bg-sunken text-ink rounded-[9px] px-3.5 py-2 text-[13px] font-semibold">
+          <button
+            onClick={onClose}
+            className="bg-sunken text-ink rounded-[9px] px-3.5 py-2 text-[13px] font-semibold"
+          >
             Cancel
           </button>
           <button
-            onClick={() => onDone(picks)}
+            onClick={() =>
+              onDone(
+                picks,
+                added.map((p) => ({ name: p.name ?? "", email: p.email })),
+              )
+            }
             className="bg-accent rounded-[9px] px-3.5 py-2 text-[13px] font-semibold text-white"
           >
-            {picks.length ? `Add ${picks.length} time${picks.length > 1 ? 's' : ''} to reply` : 'Done'}
+            {picks.length
+              ? `Add ${picks.length} time${picks.length > 1 ? "s" : ""} to reply`
+              : "Done"}
           </button>
         </div>
       </div>
