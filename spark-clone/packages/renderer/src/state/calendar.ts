@@ -89,7 +89,10 @@ interface CalendarState {
   toggleSidebar(): void;
   toggleRightPane(): void;
   openDetails(event: CalendarEvent): void;
-  openForm(draft: Partial<EventDraft> & { startMs: number; endMs: number }, returnTo?: RightPaneState): void;
+  openForm(
+    draft: Partial<EventDraft> & { startMs: number; endMs: number },
+    returnTo?: RightPaneState,
+  ): void;
   /** Agenda's composer for a new event: Find a time with the invite details open. */
   planner: { startMs: number; endMs: number } | null;
   setPlanner(p: { startMs: number; endMs: number } | null): void;
@@ -195,9 +198,9 @@ export const useCalendar = create<CalendarState>((set, get) => ({
   openDetails: (event) =>
     set({ rightPane: { kind: 'details', event }, rightPaneOpen: true, pendingMove: null }),
   openForm: (partial, returnTo) => {
-    // In Agenda a new event opens Find a time with the invite details instead
-    // of the side form (edits and drag reschedules keep the form).
-    if (get().view === 'agenda' && !partial.id && !returnTo) {
+    // A new event, in any view, opens Find a time with the invite details
+    // instead of the side form (edits and drag reschedules keep the form).
+    if (!partial.id && !returnTo && !partial.allDay) {
       set({ planner: { startMs: partial.startMs, endMs: partial.endMs } });
       return;
     }

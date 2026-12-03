@@ -26,7 +26,13 @@ export const CONTEXT_SHORTCUTS: { section: string; rows: ContextShortcut[] }[] =
       { label: 'Select a range of emails', keys: [['⇧', 'click']] },
       { label: 'Add or remove one email', keys: [['⌘', 'click']] },
       { label: 'Clear the selection', keys: [['Esc']] },
-      { label: 'Switch between Commands and Go to', keys: [['⌘', 'K'], ['⌘', 'L']] },
+      {
+        label: 'Switch between Commands and Go to',
+        keys: [
+          ['⌘', 'K'],
+          ['⌘', 'L'],
+        ],
+      },
     ],
   },
   {
@@ -58,7 +64,13 @@ export const CONTEXT_SHORTCUTS: { section: string; rows: ContextShortcut[] }[] =
     section: 'Suggested times',
     rows: [
       { label: 'Reply with that time', keys: [['click'], ['↩']] },
-      { label: 'Pick several times', keys: [['⇧', 'click'], ['⇧', '↩']] },
+      {
+        label: 'Pick several times',
+        keys: [
+          ['⇧', 'click'],
+          ['⇧', '↩'],
+        ],
+      },
       { label: 'Reply with the picked times', keys: [['↩']] },
     ],
   },
@@ -71,8 +83,21 @@ export const CONTEXT_SHORTCUTS: { section: string; rows: ContextShortcut[] }[] =
       { label: 'Assistant menu', keys: [['⌘', '.']] },
       { label: 'Send', keys: [['⌘', '↩']] },
       { label: 'Insert link (selected text becomes the link)', keys: [['⇧', '⌘', 'K']] },
-      { label: 'Bold / Italic / Underline', keys: [['⌘', 'B'], ['⌘', 'I'], ['⌘', 'U']] },
-      { label: 'Bullet / numbered list', keys: [['⇧', '⌘', '8'], ['⇧', '⌘', '7']] },
+      {
+        label: 'Bold / Italic / Underline',
+        keys: [
+          ['⌘', 'B'],
+          ['⌘', 'I'],
+          ['⌘', 'U'],
+        ],
+      },
+      {
+        label: 'Bullet / numbered list',
+        keys: [
+          ['⇧', '⌘', '8'],
+          ['⇧', '⌘', '7'],
+        ],
+      },
       { label: 'Format menu: select text, then right-click', keys: [['right-click']] },
     ],
   },
@@ -84,10 +109,37 @@ export const CONTEXT_SHORTCUTS: { section: string; rows: ContextShortcut[] }[] =
       { label: 'Open in its own window', keys: [['⇧', '⌘', 'O']] },
       { label: 'Insert link', keys: [['⇧', '⌘', 'K']] },
       { label: 'Add times when everyone in To is free', keys: [['⇧', '⌘', 'A']] },
-      { label: 'Bold / Italic / Underline', keys: [['⌘', 'B'], ['⌘', 'I'], ['⌘', 'U']] },
-      { label: 'Bullet / numbered list', keys: [['⇧', '⌘', '8'], ['⇧', '⌘', '7']] },
-      { label: 'Go to To / Cc / Bcc', keys: [['⌘', '1'], ['⌘', '2'], ['⌘', '3']] },
-      { label: 'Go to Subject / Body / From', keys: [['⌘', '4'], ['⌘', '5'], ['⌘', '6']] },
+      {
+        label: 'Bold / Italic / Underline',
+        keys: [
+          ['⌘', 'B'],
+          ['⌘', 'I'],
+          ['⌘', 'U'],
+        ],
+      },
+      {
+        label: 'Bullet / numbered list',
+        keys: [
+          ['⇧', '⌘', '8'],
+          ['⇧', '⌘', '7'],
+        ],
+      },
+      {
+        label: 'Go to To / Cc / Bcc',
+        keys: [
+          ['⌘', '1'],
+          ['⌘', '2'],
+          ['⌘', '3'],
+        ],
+      },
+      {
+        label: 'Go to Subject / Body / From',
+        keys: [
+          ['⌘', '4'],
+          ['⌘', '5'],
+          ['⌘', '6'],
+        ],
+      },
       { label: 'Pick a suggested address', keys: [['↑'], ['↓'], ['↩']] },
       { label: 'On close: Delete / Keep editing / Save', keys: [['D'], ['K'], ['S']] },
     ],
@@ -96,13 +148,17 @@ export const CONTEXT_SHORTCUTS: { section: string; rows: ContextShortcut[] }[] =
     section: 'Calendar',
     rows: [
       { label: 'Go to today', keys: [['T']] },
-      { label: 'New event', keys: [['C']] },
+      { label: 'New event (opens Find a time)', keys: [['C']] },
       { label: 'New event on the focused day', keys: [['↩']] },
       { label: 'Month / Week / Day / Agenda', keys: [['M'], ['W'], ['D'], ['A']] },
       { label: 'Search events, past or future', keys: [['⌘', 'F']] },
       { label: 'Previous / next day (pages weeks)', keys: [['←'], ['→']] },
       { label: 'Roll the week by days', keys: [['swipe'], ['⇧', 'scroll']] },
-      { label: 'Week up / down, or scroll hours / agenda', keys: [['↑'], ['↓']] },
+      { label: 'Week up / down, or scroll hours', keys: [['↑'], ['↓']] },
+      {
+        label: 'Agenda: walk events and free slots, switch column',
+        keys: [['↑'], ['↓'], ['←'], ['→']],
+      },
       { label: 'Show / hide calendars', keys: [['P']] },
       { label: 'Edit the open event', keys: [['E']] },
       { label: 'Join the open event’s meeting', keys: [['⇧', '⌘', 'J']] },
