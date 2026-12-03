@@ -192,7 +192,7 @@ export function ChatThreadView({ thread }: { thread: ThreadSummary }) {
     } else if (meta && e.shiftKey && k === 'a') {
       e.preventDefault();
       e.stopPropagation();
-      chat.showTimes();
+      chat.shareTimes();
     } else if (meta && e.shiftKey && k === 'c') {
       e.preventDefault();
       e.stopPropagation();

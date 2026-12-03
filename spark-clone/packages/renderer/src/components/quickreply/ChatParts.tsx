@@ -324,9 +324,15 @@ export function TimesNote({ chat }: { chat: ChatThread }) {
         grid={calendar.grid}
         people={calendar.people}
         initial={picks}
+        invite={{ title: chat.inviteTitle, write: chat.writeInvite, accountId: chat.accountId }}
         onClose={() => setPicking(false)}
-        onDone={(p) => {
+        onDone={(p, cc) => {
           setPicks(p);
+          // People added in the picker join the reply's Cc.
+          if (cc.length) {
+            chat.setCcText((t) => [t.trim(), ...cc.map((a) => (a.name ? `${a.name} <${a.email}>` : a.email))].filter(Boolean).join(', '));
+            chat.setCcOpen(true);
+          }
           setPicking(false);
         }}
       />

@@ -1,3 +1,4 @@
+import { AgendaPlanner } from './AgendaPlanner';
 import { ChevronLeft, ChevronRight, PanelLeft, PanelRight } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { freeSlots } from '../../lib/agenda';
@@ -65,6 +66,8 @@ export function CalendarView({ onAddAccount }: { onAddAccount(): void }) {
         e.stopPropagation();
       };
 
+      // Agenda's composer (Find a time) handles its own keys.
+      if (st.planner) return;
       // The calendars modal owns the keyboard while open: Esc or P closes it,
       // everything else (typing in its people search) passes through.
       if (st.calendarsOpen) {
@@ -205,6 +208,7 @@ export function CalendarView({ onAddAccount }: { onAddAccount(): void }) {
     <div className="flex h-full min-w-0 flex-1 py-10">
       <CalendarSidebar onAddAccount={onAddAccount} />
       <CalendarsDialog onAddAccount={onAddAccount} />
+      <AgendaPlanner />
       <div className="flex h-full min-w-0 flex-1 flex-col">
         {/* With the TopBar hidden, this header is the window-drag surface; when
             the calendar sidebar is collapsed it also clears the macOS traffic

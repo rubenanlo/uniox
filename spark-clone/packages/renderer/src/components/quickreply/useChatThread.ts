@@ -18,12 +18,14 @@ import {
 import {
   askAbout,
   draftFromIntent,
+  inviteText,
   messageVisibleText,
   rewriteDraft,
   summarizeThread,
   threadContext,
   translateLatest,
 } from '../../lib/quickReplyAi';
+import { cleanSubject } from '../../lib/inviteDraft';
 import { cachedReplyIdeas } from '../../lib/replyIdeasCache';
 import { deferSend } from '../../lib/sendDraft';
 import { normalizeSignatureHtml, signatureBlock, signatureText } from '../../lib/signature';
@@ -205,6 +207,8 @@ export function useChatThread(
 
   /** Times were asked for already (by the keyword check, the assistant or the rail). */
   const timesStarted = useRef(false);
+  /** ⌘⇧A asked for the times to go into the reply once they arrive. */
+  const sharePending = useRef(false);
   /** The last ask, so "Find another time" can look for slots after a meeting was found. */
   const lastAsk = useRef<{ durationMin: number; senderZone: string | null; days: number[] }>({
     durationMin: 30,
@@ -219,6 +223,11 @@ export function useChatThread(
         const hints = senderZone && latest.from ? { [latest.from.email.toLowerCase()]: senderZone } : {};
         const s = await suggestGroupSlots(others, durationMin, hints, { days });
         setCalendar({ grid: s.grid, people: s.participants });
+        if (sharePending.current) {
+          sharePending.current = false;
+          if (s.slots.length) setPicks(s.slots.slice(0, SLOT_CARDS));
+          else toast('No time in the next two weeks suits everyone.');
+        }
         setTimes(
           s.slots.length
             ? {
@@ -230,6 +239,7 @@ export function useChatThread(
             : 'none',
         );
       } catch {
+        sharePending.current = false;
         setTimes('none');
       }
     },
@@ -282,6 +292,16 @@ export function useChatThread(
   const daysInText = useCallback(
     () => (latest ? mentionedMeetingDays(messageVisibleText(latestBody, latest.snippet), latest.date) : []),
     [latest, latestBody],
+  );
+
+  /** The invite's starting title (the AI's topic, else the subject) and a writer for the rest. */
+  const inviteTitle =
+    (ideas && typeof ideas === 'object' && ideas.meetingTopic?.trim()) ||
+    cleanSubject(latest?.subject ?? '') ||
+    'Meeting';
+  const writeInvite = useCallback(
+    () => inviteText(context, inviteTitle),
+    [context, inviteTitle],
   );
 
   // An email asking when you're free gets time cards straight away.
@@ -486,6 +506,22 @@ export function useChatThread(
     void loadTimes(30, null, { days: daysInText(), checkMeeting: false });
   };
 
+  /**
+   * ⌘⇧A in the reply box, like the composer's: put the suggested times into
+   * the reply (as picked times), finding them first when none are shown yet.
+   */
+  const shareTimes = () => {
+    if (times && typeof times === 'object') {
+      setPicks(times.slots);
+      fieldRef.current?.focus();
+      return;
+    }
+    sharePending.current = true;
+    if (times === 'loading') return;
+    setMeeting(null);
+    void loadTimes(30, null, { days: daysInText(), checkMeeting: false });
+  };
+
   /** Skip the planned meeting and offer new times after all (the note stays unless removed). */
   const findOtherTimes = () => {
     setMeeting(null);
@@ -541,12 +577,15 @@ export function useChatThread(
     times,
     meeting,
     findOtherTimes,
+    shareTimes,
     toggleMeetingNote,
     people,
     picks,
     togglePick,
     setPicks,
     calendar,
+    inviteTitle,
+    writeInvite,
     notes,
     outgoing,
     landed,
