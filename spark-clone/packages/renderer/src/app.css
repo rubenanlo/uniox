@@ -838,6 +838,18 @@ body {
   color: #1a56c8;
 }
 
+/* Agenda timeline: free time as a light striped band with "+ Book". */
+.free-band {
+  background: repeating-linear-gradient(
+    135deg,
+    transparent 0 6px,
+    color-mix(in srgb, var(--color-accent) 9%, transparent) 6px 8px
+  );
+}
+.free-band:hover {
+  background-color: color-mix(in srgb, var(--color-accent) 6%, transparent);
+}
+
 /* Holidays in the calendar (out of office, "Paris office closed"): a quiet
    accent wash over the whole day so open days for calls stand out. */
 .holiday-day {
