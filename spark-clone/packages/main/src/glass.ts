@@ -71,11 +71,12 @@ export class GlassBackdrops {
   private clear = false;
 
   /**
-   * `tint`: a colour baked into the glass itself (#RRGGBBAA), Apple's
-   * `.glassEffect(.regular.tint(…))`. Unlike a CSS fill painted over the
-   * glass, it keeps the glass's own edge, light and bending visible.
+   * `regular`: always Apple's default glass (`.glassEffect()`: the regular
+   * variant, no tint), which blurs and bends what's behind it across the
+   * whole shape. The clear variant only bent the rim, so it read as a flat
+   * pane; Settings → Transparency behind still adds its fill on top.
    */
-  constructor(private readonly opts: { tint?: string } = {}) {}
+  constructor(private readonly opts: { regular?: boolean } = {}) {}
 
   /** True when panels sit on real Liquid Glass (the page then drops its own fill). */
   get liquid(): boolean {
@@ -103,7 +104,7 @@ export class GlassBackdrops {
     const id = this.glassIds.get(w);
     if (id === undefined || id < 0) return;
     try {
-      liquidGlass()?.unstable_setVariant?.(id, this.clear ? VARIANT_CLEAR : VARIANT_REGULAR);
+      liquidGlass()?.unstable_setVariant?.(id, this.clear && !this.opts.regular ? VARIANT_CLEAR : VARIANT_REGULAR);
     } catch {
       // Private API: an older macOS or module without it keeps the regular glass.
     }
@@ -223,10 +224,7 @@ export class GlassBackdrops {
         if (w.isDestroyed()) return;
         this.glassIds.set(
           w,
-          liquid.addView(w.getNativeWindowHandle(), {
-            cornerRadius: radius,
-            ...(this.opts.tint ? { tintColor: this.opts.tint } : {}),
-          }),
+          liquid.addView(w.getNativeWindowHandle(), { cornerRadius: radius }),
         );
         this.applyVariant(w);
         this.unglazed.delete(w);

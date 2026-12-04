@@ -178,13 +178,12 @@ body {
   box-shadow: 0 14px 36px rgb(0 0 0 / 0.28);
 }
 .frosted .deck div { background: rgb(28 28 34 / 0.82); border-color: rgb(255 255 255 / 0.16); }
-/* Real Liquid Glass: the smoke is the glass's own tint (overlay.ts), so the
-   card paints only the Transparency behind layer and a hairline, and macOS's
-   edge, highlights and bending show through, as in Apple's glassEffect. */
+/* Real Liquid Glass: Apple's default glassEffect, untouched. No smoke, rim
+   or shadow of our own; only the Transparency behind layer, and white ink. */
 .liquid.frosted .card {
   background: rgb(var(--smoke) / var(--glass-frost, 0));
-  border-color: rgb(255 255 255 / 0.18);
-  box-shadow: 0 14px 36px rgb(0 0 0 / 0.22);
+  border-color: transparent;
+  box-shadow: none;
 }
 /* Liquid Glass can't follow a card while it slides (the glass window trails
    it by a frame or more and showed as an empty capsule), so a card in motion
