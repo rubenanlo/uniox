@@ -201,14 +201,21 @@ export function TopBar() {
     if (searchFocusTick > 0) searchRef.current?.focus();
   }, [searchFocusTick]);
 
-  // clear the macOS traffic lights (x:16 + ~52px button group + gap)
+  // Clear the glass rail that runs the full window height (--rail-w, set by
+  // the app shell) and, on macOS, the traffic lights (x:16 + ~52px button
+  // group + gap) when no rail is docked. The hairline still runs under the rail.
   const isMac = navigator.platform.startsWith('Mac');
 
   return (
     <header
+      style={{
+        paddingLeft: isMac
+          ? 'max(84px, calc(var(--rail-w, 0px) + 12px))'
+          : 'calc(var(--rail-w, 0px) + 12px)',
+      }}
       className={cn(
         'titlebar-drag border-hairline flex h-11 shrink-0 items-center gap-2 border-b pr-3 justify-between',
-        isMac ? 'pl-[84px]' : 'pl-3',
+        'transition-[padding] duration-[220ms] ease-[cubic-bezier(0.2,0,0,1)]',
       )}
     >
       <div

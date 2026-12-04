@@ -43,6 +43,9 @@ export const NAV: { view: MailView; label: string; icon: typeof Inbox; keys?: st
   { view: 'trash', label: 'Trash', icon: Trash2 },
 ];
 
+/** The glass rail's width, expanded and as icons (the app shell offsets its views by it). */
+export const RAIL_W = { expanded: 216, collapsed: 76 } as const;
+
 // Expand/collapse motion: the rail's width, the label fade and the FLIP glide
 // of everything that changes place all share one curve.
 const SLIDE_MS = 220;
@@ -101,7 +104,9 @@ export function Sidebar({ onAddAccount }: { onAddAccount: () => void }) {
   // CalendarSidebar is the primary rail there). Every other view keeps the
   // classic sticky rail that `/` expands.
   const autoHide = view === 'home' || view === 'calendar';
-  const clearTrafficLights = view === 'calendar' && navigator.platform.startsWith('Mac');
+  // The rail runs the full window height, so on macOS it starts below the
+  // traffic lights (they sit on its glass).
+  const clearTrafficLights = navigator.platform.startsWith('Mac');
   const [hover, setHover] = useState(false);
   const [focusWithin, setFocusWithin] = useState(false);
   const open = hover || focusWithin;
@@ -223,20 +228,16 @@ export function Sidebar({ onAddAccount }: { onAddAccount: () => void }) {
               }
             : undefined
         }
+        style={{ width: sidebarExpanded ? RAIL_W.expanded : RAIL_W.collapsed }}
         className={cn(
-          'border-hairline flex h-full flex-col overflow-hidden border-r',
+          // Liquid Glass, flush with the window's left, top and bottom edges
+          // (the window's own rounded corners clip it); only the right edge
+          // floats over the app, which runs on underneath it.
+          'glass-rail absolute top-0 bottom-0 left-0 flex flex-col overflow-hidden',
           'transition-[width,translate] duration-[220ms] ease-[cubic-bezier(0.2,0,0,1)]',
-          sidebarExpanded ? 'w-52' : 'w-[52px]',
-          // The rail is transparent everywhere so the shell backdrop runs
-          // through it — Home's auto-hide drawer included (it must look like
-          // the docked rail on the mail views). A soft blur keeps the icons
-          // legible when the drawer happens to slide over kanban content.
           autoHide
-            ? cn(
-                'absolute top-0 left-0 z-40 bg-transparent backdrop-blur-md',
-                open ? 'translate-x-0' : '-translate-x-full',
-              )
-            : 'shrink-0 bg-transparent',
+            ? cn('z-40', open ? 'translate-x-0' : '-translate-x-full')
+            : 'z-30',
         )}
         aria-label="Mailboxes"
       >
@@ -244,10 +245,10 @@ export function Sidebar({ onAddAccount }: { onAddAccount: () => void }) {
           ref={navRef}
           onKeyDown={onNavKeyDown}
           className={cn(
-            'flex-1 overflow-x-hidden overflow-y-auto px-2 pt-2.5',
-            // Calendar hides the TopBar, so the rail starts at the window's top
-            // edge; on macOS drop it below the traffic lights (TopBar is h-11).
-            clearTrafficLights && 'mt-11',
+            'flex-1 overflow-x-hidden overflow-y-auto pt-2.5',
+            sidebarExpanded ? 'px-2.5' : 'px-3.5',
+            // On macOS drop well below the traffic lights so they get breathing room.
+            clearTrafficLights && 'mt-[60px]',
           )}
         >
         {/* account switcher */}
@@ -268,10 +269,11 @@ export function Sidebar({ onAddAccount }: { onAddAccount: () => void }) {
             }}
             title="All accounts"
             className={cn(
-              'flex h-7 w-7 items-center justify-center rounded-lg text-[11px] font-bold',
+              'flex h-7 items-center justify-center rounded-full text-[11px] font-bold',
+              sidebarExpanded ? 'px-3' : 'w-9',
               accountFilter === undefined
-                ? 'bg-accent text-white'
-                : 'bg-sunken text-ink-muted hover:text-ink',
+                ? 'glass-pill text-ink'
+                : 'text-ink-muted glass-hover hover:text-ink',
             )}
           >
             All
@@ -288,7 +290,7 @@ export function Sidebar({ onAddAccount }: { onAddAccount: () => void }) {
                 }}
                 title={`${a.email}${state ? ` — ${state}` : ''}`}
                 className={cn(
-                  'relative flex h-7 w-7 items-center justify-center rounded-lg',
+                  'relative flex h-7 w-7 items-center justify-center rounded-full',
                   accountFilter === a.id ? 'ring-accent ring-2 ring-offset-1' : '',
                 )}
               >
@@ -297,7 +299,7 @@ export function Sidebar({ onAddAccount }: { onAddAccount: () => void }) {
                   index={i}
                   avatar={accountAvatars[a.id]}
                   color={accountColors[a.id] ?? defaultAccountColor(i)}
-                  className="h-full w-full text-[11px]"
+                  className="h-full w-full rounded-full text-[11px]"
                 />
                 {(state === 'connecting' || state === 'backfilling' || state === 'syncing') && (
                   <span className="absolute -right-0.5 -bottom-0.5 h-2 w-2 animate-pulse rounded-full bg-amber-400 ring-1 ring-white" />
@@ -324,10 +326,11 @@ export function Sidebar({ onAddAccount }: { onAddAccount: () => void }) {
             }}
             title={sidebarExpanded ? undefined : label}
             className={cn(
-              'group mb-0.5 flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left',
+              'group mb-0.5 flex w-full items-center gap-2.5 rounded-full py-1.5 text-left',
+              sidebarExpanded ? 'px-3' : 'px-4',
               view === v
-                ? 'bg-accent-soft text-accent font-semibold'
-                : 'text-ink-muted hover:bg-accent-soft/30 hover:text-ink focus-visible:bg-accent-soft/30 focus-visible:text-ink',
+                ? 'glass-pill text-ink font-semibold'
+                : 'text-ink-muted glass-hover hover:text-ink focus-visible:text-ink',
             )}
           >
             <Icon size={16} strokeWidth={2.2} className="shrink-0" />
@@ -336,7 +339,9 @@ export function Sidebar({ onAddAccount }: { onAddAccount: () => void }) {
                 {label}
               </span>
               {v === 'inbox' && unread > 0 && (
-                <span className="text-accent text-[11px] font-bold tabular-nums">{unread}</span>
+                <span className="bg-accent rounded-full px-1.5 text-[10.5px] leading-[16px] font-bold text-white tabular-nums">
+                  {unread}
+                </span>
               )}
               {keys && <Keycaps keys={keys} />}
             </span>
@@ -359,10 +364,11 @@ export function Sidebar({ onAddAccount }: { onAddAccount: () => void }) {
             }}
             title={sidebarExpanded ? undefined : 'Sprint board'}
             className={cn(
-              'group mb-0.5 flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left',
+              'group mb-0.5 flex w-full items-center gap-2.5 rounded-full py-1.5 text-left',
+              sidebarExpanded ? 'px-3' : 'px-4',
               view === 'home' && kanbanOpen
-                ? 'bg-accent-soft text-accent font-semibold'
-                : 'text-ink-muted hover:bg-accent-soft/30 hover:text-ink focus-visible:bg-accent-soft/30 focus-visible:text-ink',
+                ? 'glass-pill text-ink font-semibold'
+                : 'text-ink-muted glass-hover hover:text-ink focus-visible:text-ink',
             )}
           >
             <KanbanSquare size={16} strokeWidth={2.2} className="shrink-0" />
@@ -385,7 +391,7 @@ export function Sidebar({ onAddAccount }: { onAddAccount: () => void }) {
 
       <div
         className={cn(
-          'shrink-0 px-2 pb-2',
+          'border-ink/10 mx-2.5 shrink-0 border-t pt-2 pb-2.5',
           sidebarExpanded ? 'flex items-center gap-1' : 'flex flex-col items-center gap-1',
         )}
       >
@@ -394,8 +400,8 @@ export function Sidebar({ onAddAccount }: { onAddAccount: () => void }) {
           onClick={onAddAccount}
           title={sidebarExpanded ? undefined : 'Add account'}
           className={cn(
-            'text-ink-muted hover:bg-sunken hover:text-ink flex items-center gap-2.5 rounded-lg',
-            sidebarExpanded ? 'flex-1 px-2 py-1.5 text-left' : 'h-7 w-7 overflow-hidden px-1.5',
+            'text-ink-muted glass-hover hover:text-ink flex items-center gap-2.5 rounded-full',
+            sidebarExpanded ? 'flex-1 px-3 py-1.5 text-left' : 'h-8 w-9 justify-center overflow-hidden',
           )}
         >
           <Plus size={16} strokeWidth={2.2} className="shrink-0" />
@@ -408,7 +414,7 @@ export function Sidebar({ onAddAccount }: { onAddAccount: () => void }) {
           onClick={toggleSidebar}
           title={sidebarExpanded ? 'Collapse to icons' : 'Expand with labels'}
           aria-expanded={sidebarExpanded}
-          className="text-ink-muted hover:bg-sunken hover:text-ink flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
+          className="text-ink-muted glass-hover hover:text-ink flex h-8 w-9 shrink-0 items-center justify-center rounded-full"
         >
           {sidebarExpanded ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
         </button>

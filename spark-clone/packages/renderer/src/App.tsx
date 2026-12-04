@@ -26,7 +26,7 @@ import { GoToDateDialog } from './components/calendar/GoToDateDialog';
 import { TimeZonePrompt } from './components/reading/TimeZonePrompt';
 import { useTimesCalendarOpen } from './components/reading/TimesCalendar';
 import { useZonePrompt } from './state/contactZones';
-import { Sidebar } from './components/Sidebar';
+import { RAIL_W, Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { api } from './lib/api';
 import { composeFromMailto } from './lib/mailto';
@@ -97,6 +97,12 @@ function ListPane({ threads }: { threads: ThreadSummary[] }) {
       </div>
     </div>
   );
+}
+
+/** Window width the docked glass rail covers (Sidebar's RAIL_W); 0 where it auto-hides. */
+function railWidth(view: string, expanded: boolean): number {
+  if (view === 'home' || view === 'calendar') return 0;
+  return expanded ? RAIL_W.expanded : RAIL_W.collapsed;
 }
 
 function MailView() {
@@ -318,6 +324,7 @@ export default function App() {
   }, []);
   const { accounts, loaded, refresh } = useAccounts();
   const { composer, view } = useUi(useShallow((s) => ({ composer: s.composer, view: s.view })));
+  const sidebarExpanded = useUi((s) => s.sidebarExpanded);
   const searching = useUi((s) => !!s.searchQuery.trim());
   const addingAccount = useUi((s) => s.addingAccount);
   const setAddingAccount = useUi((s) => s.setAddingAccount);
@@ -360,12 +367,22 @@ export default function App() {
     <KeymapProvider>
       {/* The backdrop runs edge to edge: bars, list, and reading pane are
           transparent. On Home the day sun rises behind everything. */}
-      <div className="app-backdrop relative flex h-full flex-col">
+      {/* The mail rail is a glass pane flush with the window's left, top and
+          bottom edges, over everything else; --rail-w is how much of the
+          window it covers, so the bar and the views start after it. Home and
+          Calendar tuck it away (it slides in over them), so they get 0. */}
+      <div
+        className="app-backdrop relative flex h-full flex-col"
+        style={{ '--rail-w': `${railWidth(view, sidebarExpanded)}px` } as React.CSSProperties}
+      >
         {view === 'home' && !searching && <HomeSun />}
+        <Sidebar onAddAccount={() => setAddingAccount(true)} />
         {view !== 'calendar' && <TopBar />}
         <div className="relative flex min-h-0 flex-1">
-          <Sidebar onAddAccount={() => setAddingAccount(true)} />
-          <main className="flex h-full min-w-0 flex-1 flex-col">
+          <main
+            style={{ paddingLeft: 'var(--rail-w, 0px)' }}
+            className="flex h-full min-w-0 flex-1 flex-col transition-[padding] duration-[220ms] ease-[cubic-bezier(0.2,0,0,1)]"
+          >
             {/* A search always needs somewhere to land: Home and Calendar
                 render no thread list, so typing a query there used to run the
                 search and show nothing. Clearing it (Esc) returns here. */}
