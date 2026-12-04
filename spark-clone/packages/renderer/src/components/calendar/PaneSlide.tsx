@@ -1,8 +1,7 @@
-import { useState, type ReactNode } from "react";
-import { cn } from "../../lib/utils";
+import { useState, type ReactNode } from 'react';
+import { cn } from '../../lib/utils';
 
-const reducedMotion = () =>
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
  * Slides a calendar side pane in and out with the main mail rail's motion
@@ -18,7 +17,7 @@ export function PaneSlide({
   children,
 }: {
   open: boolean;
-  side: "left" | "right";
+  side: 'left' | 'right';
   width: number;
   children: ReactNode;
 }) {
@@ -35,26 +34,25 @@ export function PaneSlide({
     <div
       inert={!open}
       onTransitionEnd={(e) => {
-        if (e.target === e.currentTarget && e.propertyName === "width")
-          setLingering(false);
+        if (e.target === e.currentTarget && e.propertyName === 'width') setLingering(false);
       }}
       style={{ width: open ? width : 0 }}
       className={cn(
-        "flex h-full shrink-0",
+        'flex h-full shrink-0',
         // The left pane is flush with the window's edge: clip only what slides
         // past it, but let its glass shadow fall on the content to the right.
-        side === "left"
-          ? "relative z-20 overflow-clip [overflow-clip-margin:40px]"
-          : "overflow-hidden",
-        "transition-[width] duration-[220ms] ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none",
-        side === "left" ? "justify-end" : "justify-start",
+        side === 'left'
+          ? 'relative z-20 overflow-clip [overflow-clip-margin:40px]'
+          : 'overflow-hidden',
+        'transition-[width] duration-[220ms] ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none',
+        side === 'left' ? 'justify-end' : 'justify-start',
       )}
     >
       <div
         style={{ width }}
         className={cn(
-          "h-full shrink-0 transition-opacity motion-reduce:transition-none",
-          open ? "opacity-100 duration-200" : "opacity-0 duration-150",
+          'h-full shrink-0 transition-opacity motion-reduce:transition-none',
+          open ? 'opacity-100 duration-200' : 'opacity-0 duration-150',
         )}
       >
         {(open || lingering) && children}

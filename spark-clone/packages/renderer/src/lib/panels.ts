@@ -1,5 +1,5 @@
-import { useCalendar } from "../state/calendar";
-import { bundleByRowId, useUi } from "../state/store";
+import { useCalendar } from '../state/calendar';
+import { bundleByRowId, useUi } from '../state/store';
 
 /**
  * Superhuman-style panel navigation: ← / → always move between the three
@@ -7,24 +7,24 @@ import { bundleByRowId, useUi } from "../state/store";
  * happens to hold DOM focus. The keymap routes arrows here; Enter steps
  * into the panel to the right (sidebar → list, list → reading).
  */
-export type Panel = "sidebar" | "list" | "reading";
+export type Panel = 'sidebar' | 'list' | 'reading';
 
 export function currentPanel(): Panel {
   const el = document.activeElement;
   if (el instanceof HTMLElement) {
-    if (el.closest('nav[aria-label="Mailboxes"]')) return "sidebar";
-    if (el.closest(".reading-pane")) return "reading";
+    if (el.closest('nav[aria-label="Mailboxes"]')) return 'sidebar';
+    if (el.closest('.reading-pane')) return 'reading';
   }
   // The list is the home panel: anything unclaimed (body, top bar, the list
   // itself) navigates as if the list had focus.
-  return "list";
+  return 'list';
 }
 
 export function focusSidebar(): void {
   // Focusing a nav button reveals the auto-hiding sidebar (it opens on focus).
   const btn =
     document.querySelector<HTMLElement>('nav button[data-active="true"]') ??
-    document.querySelector<HTMLElement>("nav button[data-nav]");
+    document.querySelector<HTMLElement>('nav button[data-nav]');
   btn?.focus();
 }
 
@@ -37,22 +37,19 @@ export function focusSidebar(): void {
  */
 export function toggleSidebarReveal(): void {
   const ui = useUi.getState();
-  if (ui.view === "calendar" && !ui.searchQuery.trim()) {
+  if (ui.view === 'calendar' && !ui.searchQuery.trim()) {
     useCalendar.getState().toggleLeftPane();
     return;
   }
-  if (ui.view !== "home" && ui.view !== "calendar") {
+  if (ui.view !== 'home' && ui.view !== 'calendar') {
     ui.toggleSidebar();
     return;
   }
   const nav = document.querySelector('nav[aria-label="Mailboxes"]');
   const active = document.activeElement;
   const showing =
-    nav instanceof HTMLElement &&
-    active instanceof HTMLElement &&
-    nav.contains(active);
-  if (showing)
-    active.blur(); // focus leaves the sidebar → it tucks away
+    nav instanceof HTMLElement && active instanceof HTMLElement && nav.contains(active);
+  if (showing) active.blur(); // focus leaves the sidebar → it tucks away
   else focusSidebar();
 }
 
@@ -71,9 +68,9 @@ export function focusList(): void {
     const focusLostOrOurs =
       !(active instanceof HTMLElement) ||
       active === document.body ||
-      !!active.closest("[data-thread-list]");
+      !!active.closest('[data-thread-list]');
     if (attempt > 0 && !focusLostOrOurs) return;
-    document.querySelector<HTMLElement>("[data-thread-list]")?.focus();
+    document.querySelector<HTMLElement>('[data-thread-list]')?.focus();
     if (attempt < 5) setTimeout(() => claim(attempt + 1), 100);
   };
   claim(0);
@@ -85,10 +82,10 @@ export function focusList(): void {
  * parked on the pane itself.
  */
 export function focusReading(): void {
-  const pane = document.querySelector<HTMLElement>(".reading-pane");
+  const pane = document.querySelector<HTMLElement>('.reading-pane');
   if (!pane) return;
   const tryHeader = (attempt: number) => {
-    const headers = pane.querySelectorAll<HTMLElement>("article > button");
+    const headers = pane.querySelectorAll<HTMLElement>('article > button');
     const last = headers[headers.length - 1];
     if (last) {
       last.focus();
@@ -101,9 +98,7 @@ export function focusReading(): void {
     // No message headers (the chat layout): land in the conversation itself,
     // so ↑/↓ and Space scroll it.
     if (pane.contains(document.activeElement))
-      pane
-        .querySelector<HTMLElement>("[data-reading-scroll]")
-        ?.focus({ preventScroll: true });
+      pane.querySelector<HTMLElement>('[data-reading-scroll]')?.focus({ preventScroll: true });
   };
   pane.focus();
   tryHeader(0);
@@ -111,31 +106,26 @@ export function focusReading(): void {
 
 export function focusPanelLeft(): void {
   const panel = currentPanel();
-  if (panel === "reading") {
+  if (panel === 'reading') {
     const ui = useUi.getState();
     if (!ui.split) ui.selectThread(null); // single pane: back out to the list
     setTimeout(focusList);
-  } else if (panel === "list") {
+  } else if (panel === 'list') {
     focusSidebar();
   }
 }
 
 export function focusPanelRight(): void {
   const panel = currentPanel();
-  if (panel === "sidebar") {
+  if (panel === 'sidebar') {
     // On Home there's no list to step into, so focusList() can't move focus out
     // of the drawer. Blur it directly — dropping focus tucks the auto-hide pane
     // away, mirroring the kanban board's → behavior.
-    if (
-      useUi.getState().view === "home" ||
-      useUi.getState().view === "calendar"
-    ) {
+    if (useUi.getState().view === 'home' || useUi.getState().view === 'calendar') {
       // Home steps back onto its priority mail, when it has any.
       const card =
-        useUi.getState().view === "home"
-          ? document.querySelector<HTMLElement>(
-              '[data-home-mail][tabindex="0"]',
-            )
+        useUi.getState().view === 'home'
+          ? document.querySelector<HTMLElement>('[data-home-mail][tabindex="0"]')
           : null;
       if (card) card.focus();
       else (document.activeElement as HTMLElement | null)?.blur();
@@ -144,7 +134,7 @@ export function focusPanelRight(): void {
     focusList(); // stepping right blurs the sidebar, which tucks it away
     return;
   }
-  if (panel === "list") {
+  if (panel === 'list') {
     // → on a Smart Inbox bundle row steps into the group, like Enter.
     const bundle = bundleByRowId(useUi.getState().selectedThreadId);
     if (bundle) {
@@ -159,7 +149,7 @@ export function focusPanelRight(): void {
 export function openSelectedThread(threadId?: string): void {
   const ui = useUi.getState();
   const id = threadId ?? ui.selectedThreadId;
-  if (!id || id.startsWith("bundle:") || id === "priority:toggle") return;
+  if (!id || id.startsWith('bundle:') || id === 'priority:toggle') return;
   // Always re-select, even for the current thread: Enter on an arrow-browsed
   // (auto) selection upgrades it to a deliberate open, which marks it read.
   ui.selectThread(id);
@@ -168,10 +158,7 @@ export function openSelectedThread(threadId?: string): void {
 }
 
 /** A gatekeeper card's Accept / Block button, if that card is rendered. */
-export function gatekeeperButton(
-  index: number,
-  choice: "accept" | "block",
-): HTMLButtonElement | null {
+export function gatekeeperButton(index: number, choice: 'accept' | 'block'): HTMLButtonElement | null {
   return document.querySelector<HTMLButtonElement>(
     `[data-gk-index="${index}"][data-gk-choice="${choice}"]`,
   );
@@ -182,7 +169,7 @@ export function gatekeeperButton(
  * first card's Accept. Returns false when no cards are showing.
  */
 export function focusGatekeeper(): boolean {
-  const btn = gatekeeperButton(0, "accept");
+  const btn = gatekeeperButton(0, 'accept');
   if (!btn) return false;
   const ui = useUi.getState();
   // Triage keys act on the selection; with focus up in the cards they must not

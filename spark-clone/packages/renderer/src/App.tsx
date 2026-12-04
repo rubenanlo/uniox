@@ -1,53 +1,48 @@
-import type { ThreadSummary } from "@app/shared";
-import { ArrowLeft } from "lucide-react";
-import { useEffect, useMemo } from "react";
-import { toast } from "sonner";
-import { KeymapProvider } from "./actions/KeymapProvider";
-import { CommandCenter } from "./components/CommandCenter";
-import { AppToaster } from "./components/AppToaster";
-import { Composer } from "./components/composer/Composer";
-import { GatekeeperCard } from "./components/GatekeeperCard";
-import { CalendarView } from "./components/calendar/CalendarView";
-import { HomeView } from "./components/HomeView";
-import { HomeSun } from "./components/DaySun";
-import { MultiSelectBar } from "./components/list/MultiSelectBar";
-import { ThreadList } from "./components/list/ThreadList";
-import { Onboarding } from "./components/Onboarding";
-import { Intro } from "./components/intro/Intro";
-import { AssistantModal } from "./components/orb/AssistantModal";
-import { AssistantPalette } from "./components/orb/AssistantPalette";
-import { OrbCorner } from "./components/orb/OrbCorner";
-import { OutboxView } from "./components/OutboxView";
-import { EmptyReadingPane, ThreadView } from "./components/reading/ThreadView";
-import { SchedulePicker } from "./components/SchedulePicker";
-import { SettingsSheet } from "./components/SettingsSheet";
-import { ShortcutsSheet } from "./components/ShortcutsSheet";
-import { GoToDateDialog } from "./components/calendar/GoToDateDialog";
-import { TimeZonePrompt } from "./components/reading/TimeZonePrompt";
-import { useTimesCalendarOpen } from "./components/reading/TimesCalendar";
-import { useZonePrompt } from "./state/contactZones";
-import { Sidebar } from "./components/Sidebar";
-import { TopBar } from "./components/TopBar";
-import { api } from "./lib/api";
-import { composeFromMailto } from "./lib/mailto";
-import { useNotifyContext } from "./lib/notifyContext";
-import { fmtWake } from "./lib/schedule";
-import { sendWithUndo } from "./lib/sendDraft";
-import { useAccentColor, useTheme } from "./lib/theme";
-import { assistantOwnsEscape, wireAssistant } from "./state/assistant";
-import { wireCalendar } from "./state/calendar";
-import { wireKanban } from "./state/kanban";
-import { useAiCards } from "./state/aiCards";
-import { usePersistedUiPrefs } from "./state/persist";
-import {
-  useAccounts,
-  useDelta,
-  useSelectedThread,
-  useThreads,
-} from "./state/queries";
-import { useUi } from "./state/store";
-import { useIdleHome } from "./lib/idleHome";
-import { useShallow } from "zustand/react/shallow";
+import type { ThreadSummary } from '@app/shared';
+import { ArrowLeft } from 'lucide-react';
+import { useEffect, useMemo } from 'react';
+import { toast } from 'sonner';
+import { KeymapProvider } from './actions/KeymapProvider';
+import { CommandCenter } from './components/CommandCenter';
+import { AppToaster } from './components/AppToaster';
+import { Composer } from './components/composer/Composer';
+import { GatekeeperCard } from './components/GatekeeperCard';
+import { CalendarView } from './components/calendar/CalendarView';
+import { HomeView } from './components/HomeView';
+import { HomeSun } from './components/DaySun';
+import { MultiSelectBar } from './components/list/MultiSelectBar';
+import { ThreadList } from './components/list/ThreadList';
+import { Onboarding } from './components/Onboarding';
+import { Intro } from './components/intro/Intro';
+import { AssistantModal } from './components/orb/AssistantModal';
+import { AssistantPalette } from './components/orb/AssistantPalette';
+import { OrbCorner } from './components/orb/OrbCorner';
+import { OutboxView } from './components/OutboxView';
+import { EmptyReadingPane, ThreadView } from './components/reading/ThreadView';
+import { SchedulePicker } from './components/SchedulePicker';
+import { SettingsSheet } from './components/SettingsSheet';
+import { ShortcutsSheet } from './components/ShortcutsSheet';
+import { GoToDateDialog } from './components/calendar/GoToDateDialog';
+import { TimeZonePrompt } from './components/reading/TimeZonePrompt';
+import { useTimesCalendarOpen } from './components/reading/TimesCalendar';
+import { useZonePrompt } from './state/contactZones';
+import { Sidebar } from './components/Sidebar';
+import { TopBar } from './components/TopBar';
+import { api } from './lib/api';
+import { composeFromMailto } from './lib/mailto';
+import { useNotifyContext } from './lib/notifyContext';
+import { fmtWake } from './lib/schedule';
+import { sendWithUndo } from './lib/sendDraft';
+import { useAccentColor, useTheme } from './lib/theme';
+import { assistantOwnsEscape, wireAssistant } from './state/assistant';
+import { wireCalendar } from './state/calendar';
+import { wireKanban } from './state/kanban';
+import { useAiCards } from './state/aiCards';
+import { usePersistedUiPrefs } from './state/persist';
+import { useAccounts, useDelta, useSelectedThread, useThreads } from './state/queries';
+import { useUi } from './state/store';
+import { useIdleHome } from './lib/idleHome';
+import { useShallow } from 'zustand/react/shallow';
 
 /**
  * Home's "new since you were last here" line: read the last-active time saved
@@ -58,9 +53,8 @@ import { useShallow } from "zustand/react/shallow";
 /** Load the persisted display name into the store; Settings/Home update both. */
 function useUserName() {
   useEffect(() => {
-    void api.query("settings:get", { key: "userName" }).then((v) => {
-      if (typeof v === "string" && v.trim())
-        useUi.getState().setUserName(v.trim());
+    void api.query('settings:get', { key: 'userName' }).then((v) => {
+      if (typeof v === 'string' && v.trim()) useUi.getState().setUserName(v.trim());
     });
   }, []);
 }
@@ -68,7 +62,7 @@ function useUserName() {
 /** Resolve whether the first-run intro splash has already played. */
 function useIntroSeen() {
   useEffect(() => {
-    void api.query("settings:get", { key: "intro:seen" }).then((v) => {
+    void api.query('settings:get', { key: 'intro:seen' }).then((v) => {
       useUi.getState().setIntroSeen(v === true);
     });
   }, []);
@@ -77,21 +71,17 @@ function useIntroSeen() {
 function useHomeBaseline() {
   useEffect(() => {
     let cancelled = false;
-    void api.query("settings:get", { key: "home:lastActive" }).then((v) => {
-      if (!cancelled && typeof v === "number")
-        useUi.getState().setHomeBaseline(v);
+    void api.query('settings:get', { key: 'home:lastActive' }).then((v) => {
+      if (!cancelled && typeof v === 'number') useUi.getState().setHomeBaseline(v);
     });
     const write = () =>
-      void api.command("settings:set", {
-        key: "home:lastActive",
-        value: Date.now(),
-      });
+      void api.command('settings:set', { key: 'home:lastActive', value: Date.now() });
     const id = window.setInterval(write, 30_000);
-    window.addEventListener("beforeunload", write);
+    window.addEventListener('beforeunload', write);
     return () => {
       cancelled = true;
       window.clearInterval(id);
-      window.removeEventListener("beforeunload", write);
+      window.removeEventListener('beforeunload', write);
     };
   }, []);
 }
@@ -100,7 +90,7 @@ function ListPane({ threads }: { threads: ThreadSummary[] }) {
   const view = useUi((s) => s.view);
   return (
     <div className="flex h-full flex-col">
-      {view === "inbox" && <GatekeeperCard />}
+      {view === 'inbox' && <GatekeeperCard />}
       <MultiSelectBar />
       <div className="min-h-0 flex-1">
         <ThreadList threads={threads} />
@@ -110,14 +100,7 @@ function ListPane({ threads }: { threads: ThreadSummary[] }) {
 }
 
 function MailView() {
-  const {
-    view,
-    accountFilter,
-    searchQuery,
-    split,
-    selectedThreadId,
-    selectThread,
-  } = useUi(
+  const { view, accountFilter, searchQuery, split, selectedThreadId, selectThread } = useUi(
     useShallow((s) => ({
       view: s.view,
       accountFilter: s.accountFilter,
@@ -127,11 +110,7 @@ function MailView() {
       selectThread: s.selectThread,
     })),
   );
-  const { threads } = useThreads({
-    view,
-    accountId: accountFilter,
-    search: searchQuery,
-  });
+  const { threads } = useThreads({ view, accountId: accountFilter, search: searchQuery });
   const inList = useMemo(
     () => threads.find((t) => t.id === selectedThreadId) ?? null,
     [threads, selectedThreadId],
@@ -148,31 +127,23 @@ function MailView() {
   // is up, we bail and let it own the key.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key !== 'Escape' || e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target as HTMLElement | null;
       if (
         t &&
-        (t.tagName === "INPUT" ||
-          t.tagName === "TEXTAREA" ||
-          t.tagName === "SELECT" ||
+        (t.tagName === 'INPUT' ||
+          t.tagName === 'TEXTAREA' ||
+          t.tagName === 'SELECT' ||
           t.isContentEditable)
       )
         return;
       const s = useUi.getState();
-      if (
-        s.composer ||
-        s.commandOpen ||
-        s.settingsOpen ||
-        s.shortcutsOpen ||
-        s.picker
-      )
-        return;
+      if (s.composer || s.commandOpen || s.settingsOpen || s.shortcutsOpen || s.picker) return;
       if (assistantOwnsEscape()) return; // the assistant's own Esc closes it first
       // Small popovers (e.g. the Priority picker) mark themselves and close on their own Esc.
-      if (document.querySelector("[data-owns-escape]")) return;
+      if (document.querySelector('[data-owns-escape]')) return;
       // The time zone dialog and the times calendar close on their own Esc.
-      if (useZonePrompt.getState().questions || useTimesCalendarOpen.getState())
-        return;
+      if (useZonePrompt.getState().questions || useTimesCalendarOpen.getState()) return;
       e.preventDefault();
       e.stopPropagation();
       if (s.multiSelected.length > 1) {
@@ -184,7 +155,7 @@ function MailView() {
         return;
       }
       if (s.searchQuery) {
-        s.setSearchQuery(""); // close the committed search, back to the list as it was
+        s.setSearchQuery(''); // close the committed search, back to the list as it was
         return;
       }
       if (s.threadFilter) {
@@ -195,13 +166,13 @@ function MailView() {
         s.setCategoryFocus(null); // back out of the category drill-in to the inbox
         return;
       }
-      s.setView("home");
+      s.setView('home');
     };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
-  if (view === "outbox") {
+  if (view === 'outbox') {
     return (
       <div className="h-full min-w-0 flex-1">
         <OutboxView />
@@ -236,11 +207,7 @@ function MailView() {
         <ListPane threads={threads} />
       </div>
       <div className="h-full min-w-0 flex-1">
-        {selected ? (
-          <ThreadView key={selected.id} thread={selected} />
-        ) : (
-          <EmptyReadingPane />
-        )}
+        {selected ? <ThreadView key={selected.id} thread={selected} /> : <EmptyReadingPane />}
       </div>
     </div>
   );
@@ -255,32 +222,26 @@ function ThreadSchedulePicker() {
   return (
     <SchedulePicker
       title={
-        kind === "snooze"
-          ? `Snooze “${thread.subject || "this email"}”`
-          : "Remind me about this"
+        kind === 'snooze' ? `Snooze “${thread.subject || 'this email'}”` : 'Remind me about this'
       }
-      icon={kind === "snooze" ? "snooze" : "remind"}
-      someday={kind === "snooze"}
-      notifyToggle={kind === "snooze"}
+      icon={kind === 'snooze' ? 'snooze' : 'remind'}
+      someday={kind === 'snooze'}
+      notifyToggle={kind === 'snooze'}
       onClose={closePicker}
       onPick={(when, notify) => {
         closePicker();
-        if (kind === "snooze") {
-          void api.command("task:enqueue", {
-            type: "snooze-thread",
+        if (kind === 'snooze') {
+          void api.command('task:enqueue', {
+            type: 'snooze-thread',
             accountId: thread.accountId,
             threadId: thread.id,
             wakeAt: when,
             alert: notify,
           });
-          toast(
-            when === null
-              ? "Snoozed until someday"
-              : `Snoozed — back ${fmtWake(when)}`,
-          );
+          toast(when === null ? 'Snoozed until someday' : `Snoozed — back ${fmtWake(when)}`);
         } else if (when !== null) {
-          void api.command("task:enqueue", {
-            type: "set-reminder",
+          void api.command('task:enqueue', {
+            type: 'set-reminder',
             accountId: thread.accountId,
             threadId: thread.id,
             remindAt: when,
@@ -315,59 +276,48 @@ export default function App() {
   // Clicking a notification lands on that email (or the calendar
   // for meeting alerts).
   useDelta((e) => {
-    if (e.kind === "open-thread") {
+    if (e.kind === 'open-thread') {
       const ui = useUi.getState();
-      ui.setView("inbox");
+      ui.setView('inbox');
       ui.selectThread(e.threadId);
       const accountId = e.accountId;
       if (e.reply && accountId) {
-        void api
-          .query("thread:messages", { threadId: e.threadId })
-          .then((messages) => {
-            const last = messages[messages.length - 1];
-            if (last) {
-              useUi
-                .getState()
-                .openComposer({
-                  mode: "reply",
-                  accountId,
-                  replyTo: last,
-                  subject: last.subject,
-                });
-            }
-          });
+        void api.query('thread:messages', { threadId: e.threadId }).then((messages) => {
+          const last = messages[messages.length - 1];
+          if (last) {
+            useUi.getState().openComposer({ mode: 'reply', accountId, replyTo: last, subject: last.subject });
+          }
+        });
       }
-    } else if (e.kind === "open-composer") {
+    } else if (e.kind === 'open-composer') {
       // The quick-reply widget handed its draft over to the full composer.
       const ui = useUi.getState();
-      ui.setView("inbox");
+      ui.setView('inbox');
       ui.selectThread(e.threadId);
       ui.openComposer(e.state);
-    } else if (e.kind === "open-inbox") {
-      useUi.getState().setView("inbox");
-    } else if (e.kind === "open-calendar") {
-      useUi.getState().setView("calendar");
-    } else if (e.kind === "compose") {
+    } else if (e.kind === 'open-inbox') {
+      useUi.getState().setView('inbox');
+    } else if (e.kind === 'open-calendar') {
+      useUi.getState().setView('calendar');
+    } else if (e.kind === 'compose') {
       composeFromMailto(e.draft);
-    } else if (e.kind === "send-draft") {
+    } else if (e.kind === 'send-draft') {
       // Sent from a popped-out composer: the countdown runs here, where the
       // inbox is, since that window has already closed.
       sendWithUndo(e.draft);
-    } else if (e.kind === "toast") {
+    } else if (e.kind === 'toast') {
       toast(e.message);
     }
   });
   // A mailto: link that launched the app (or reopened its window) was parked
   // in main until now; collecting it also tells main we're listening.
   useEffect(() => {
-    void api.query("mailto:pending", undefined).then((draft) => {
+    void api.query('mailto:pending', undefined).then((draft) => {
       if (draft) composeFromMailto(draft);
     });
   }, []);
   const { accounts, loaded, refresh } = useAccounts();
-  const { composer, view } = useUi(
-    useShallow((s) => ({ composer: s.composer, view: s.view })),
-  );
+  const { composer, view } = useUi(useShallow((s) => ({ composer: s.composer, view: s.view })));
   const searching = useUi((s) => !!s.searchQuery.trim());
   const addingAccount = useUi((s) => s.addingAccount);
   const setAddingAccount = useUi((s) => s.setAddingAccount);
@@ -387,7 +337,7 @@ export default function App() {
       <Intro
         onDone={() => {
           useUi.getState().setIntroSeen(true);
-          void api.command("settings:set", { key: "intro:seen", value: true });
+          void api.command('settings:set', { key: 'intro:seen', value: true });
         }}
       />
     );
@@ -411,26 +361,26 @@ export default function App() {
       {/* The backdrop runs edge to edge: bars, list, and reading pane are
           transparent. On Home the day sun rises behind everything. */}
       <div className="app-backdrop relative flex h-full flex-col">
-        {view === "home" && !searching && <HomeSun />}
+        {view === 'home' && !searching && <HomeSun />}
         {/* The glass rail runs the window's full height (its top row holds
             the traffic lights), so the TopBar starts to its right. */}
         <div className="relative flex min-h-0 flex-1">
           <Sidebar onAddAccount={() => setAddingAccount(true)} />
           <div className="flex h-full min-w-0 flex-1 flex-col">
-            {view !== "calendar" && <TopBar />}
+            {view !== 'calendar' && <TopBar />}
             <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-              {/* A search always needs somewhere to land: Home and Calendar
+            {/* A search always needs somewhere to land: Home and Calendar
                 render no thread list, so typing a query there used to run the
                 search and show nothing. Clearing it (Esc) returns here. */}
-              {searching ? (
-                <MailView />
-              ) : view === "home" ? (
-                <HomeView />
-              ) : view === "calendar" ? (
-                <CalendarView onAddAccount={() => setAddingAccount(true)} />
-              ) : (
-                <MailView />
-              )}
+            {searching ? (
+              <MailView />
+            ) : view === 'home' ? (
+              <HomeView />
+            ) : view === 'calendar' ? (
+              <CalendarView onAddAccount={() => setAddingAccount(true)} />
+            ) : (
+              <MailView />
+            )}
             </main>
           </div>
         </div>
@@ -441,7 +391,7 @@ export default function App() {
         {/* A docked composer lives in the chat reading pane (ChatThreadView). */}
         {composer && !composer.docked && (
           <Composer
-            key={`${composer.mode}-${composer.replyTo?.id ?? composer.draftMessage?.id ?? "new"}`}
+            key={`${composer.mode}-${composer.replyTo?.id ?? composer.draftMessage?.id ?? 'new'}`}
             state={composer}
           />
         )}

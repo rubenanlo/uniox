@@ -1,7 +1,7 @@
-import { useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { cn } from "../../lib/utils";
-import { Keycaps } from "./Keycap";
+import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { cn } from '../../lib/utils';
+import { Keycaps } from './Keycap';
 
 /**
  * Instant hover tooltip for action buttons: label plus the action's keycaps.
@@ -13,8 +13,8 @@ import { Keycaps } from "./Keycap";
 export function Tip({
   label,
   keys = [],
-  side = "bottom",
-  align = "center",
+  side = 'bottom',
+  align = 'center',
   className,
   hidden = false,
   children,
@@ -22,8 +22,8 @@ export function Tip({
   label: string;
   keys?: string[];
   /** 'right' floats a glass label beside a collapsed rail's icon. */
-  side?: "top" | "bottom" | "right";
-  align?: "center" | "end";
+  side?: 'top' | 'bottom' | 'right';
+  align?: 'center' | 'end';
   className?: string;
   /** Suppress the tooltip, e.g. while the control's own popover is open. */
   hidden?: boolean;
@@ -37,7 +37,7 @@ export function Tip({
   return (
     <span
       ref={anchorRef}
-      className={cn("inline-flex", className)}
+      className={cn('inline-flex', className)}
       onMouseEnter={show}
       onMouseLeave={hide}
       onFocusCapture={show}
@@ -51,30 +51,27 @@ export function Tip({
             role="tooltip"
             style={{
               top:
-                side === "bottom"
+                side === 'bottom'
                   ? box.bottom + 6
-                  : side === "right"
+                  : side === 'right'
                     ? box.top + box.height / 2
                     : undefined,
-              bottom:
-                side === "top" ? window.innerHeight - box.top + 6 : undefined,
+              bottom: side === 'top' ? window.innerHeight - box.top + 6 : undefined,
               left:
-                side === "right"
+                side === 'right'
                   ? box.right + 10
-                  : align === "center"
+                  : align === 'center'
                     ? box.left + box.width / 2
                     : undefined,
               right:
-                side !== "right" && align === "end"
-                  ? window.innerWidth - box.right
-                  : undefined,
+                side !== 'right' && align === 'end' ? window.innerWidth - box.right : undefined,
             }}
             className={cn(
-              "tip-fade pointer-events-none fixed z-[200] flex items-center gap-1.5 whitespace-nowrap",
-              side === "right"
-                ? "glass-float text-ink -translate-y-1/2 rounded-full px-3 py-1.5 text-[12px] font-semibold"
-                : "border-hairline bg-surface text-ink rounded-md border px-2 py-1 text-[11px] font-medium shadow-md",
-              side !== "right" && align === "center" && "-translate-x-1/2",
+              'tip-fade pointer-events-none fixed z-[200] flex items-center gap-1.5 whitespace-nowrap',
+              side === 'right'
+                ? 'glass-float text-ink -translate-y-1/2 rounded-full px-3 py-1.5 text-[12px] font-semibold'
+                : 'border-hairline bg-surface text-ink rounded-md border px-2 py-1 text-[11px] font-medium shadow-md',
+              side !== 'right' && align === 'center' && '-translate-x-1/2',
             )}
           >
             {label}
