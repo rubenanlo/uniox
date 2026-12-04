@@ -35,7 +35,8 @@ export class NotifyOverlay {
   private frosted = false;
   /** Share (0–90) of the theme's surface laid over the glass: Settings → Transparency behind. */
   private frost = 0;
-  private readonly backdrops = new GlassBackdrops();
+  /** Apple's default glass (regular, untinted) under each card, with white ink. */
+  private readonly backdrops = new GlassBackdrops({ regular: true });
   /**
    * Empty but still ordered in: transparent and click-through instead of
    * hidden (see 'empty').
