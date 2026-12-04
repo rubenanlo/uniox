@@ -100,9 +100,11 @@ function ListPane({ threads }: { threads: ThreadSummary[] }) {
 }
 
 /** Window width the docked glass rail covers (Sidebar's RAIL_W); 0 where it auto-hides. */
-function railWidth(view: string, expanded: boolean): number {
+function railWidth(view: string): number {
   if (view === 'home' || view === 'calendar') return 0;
-  return expanded ? RAIL_W.expanded : RAIL_W.collapsed;
+  // Content is always offset by the icon rail only: the expanded rail overlays
+  // the list instead of pushing it, so its layout holds still.
+  return RAIL_W.collapsed;
 }
 
 function MailView() {
@@ -324,7 +326,6 @@ export default function App() {
   }, []);
   const { accounts, loaded, refresh } = useAccounts();
   const { composer, view } = useUi(useShallow((s) => ({ composer: s.composer, view: s.view })));
-  const sidebarExpanded = useUi((s) => s.sidebarExpanded);
   const searching = useUi((s) => !!s.searchQuery.trim());
   const addingAccount = useUi((s) => s.addingAccount);
   const setAddingAccount = useUi((s) => s.setAddingAccount);
@@ -373,7 +374,7 @@ export default function App() {
           Calendar tuck it away (it slides in over them), so they get 0. */}
       <div
         className="app-backdrop relative flex h-full flex-col"
-        style={{ '--rail-w': `${railWidth(view, sidebarExpanded)}px` } as React.CSSProperties}
+        style={{ '--rail-w': `${railWidth(view)}px` } as React.CSSProperties}
       >
         {view === 'home' && !searching && <HomeSun />}
         <Sidebar onAddAccount={() => setAddingAccount(true)} />

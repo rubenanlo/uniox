@@ -225,9 +225,9 @@ export function CalendarView({ onAddAccount }: { onAddAccount(): void }) {
       style={
         view === 'agenda'
           ? {
-              paddingLeft: s.agendaPaneCollapsed
-                ? AGENDA_PANE_W.collapsed
-                : AGENDA_PANE_W.expanded,
+              // Expanded, the pane overlays the agenda rather than pushing
+              // it, so the layout holds still while it opens and closes.
+              paddingLeft: AGENDA_PANE_W.collapsed,
             }
           : undefined
       }
