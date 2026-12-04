@@ -44,7 +44,7 @@ export const NAV: { view: MailView; label: string; icon: typeof Inbox; keys?: st
 ];
 
 /** The glass rail's width, expanded and as icons (the app shell offsets its views by it). */
-export const RAIL_W = { expanded: 216, collapsed: 76 } as const;
+export const RAIL_W = { expanded: 216, collapsed: 92 } as const;
 
 // Expand/collapse motion: the rail's width, the label fade and the FLIP glide
 // of everything that changes place all share one curve.
@@ -69,7 +69,10 @@ function measureFlip(root: HTMLElement | null): FlipRects {
 function labelFade(expanded: boolean): string {
   return cn(
     'flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden transition-opacity',
-    expanded ? 'opacity-100 delay-75 duration-200' : 'pointer-events-none opacity-0 duration-100',
+    // Collapsed, the label takes no room so the icon centres in the rail.
+    expanded
+      ? 'opacity-100 delay-75 duration-200'
+      : 'pointer-events-none w-0 flex-none opacity-0 duration-100',
   );
 }
 
@@ -246,7 +249,7 @@ export function Sidebar({ onAddAccount }: { onAddAccount: () => void }) {
           onKeyDown={onNavKeyDown}
           className={cn(
             'flex-1 overflow-x-hidden overflow-y-auto pt-2.5',
-            sidebarExpanded ? 'px-2.5' : 'px-3.5',
+            sidebarExpanded ? 'px-2.5' : 'px-4',
             // On macOS drop well below the traffic lights so they get breathing room.
             clearTrafficLights && 'mt-[60px]',
           )}
@@ -326,8 +329,8 @@ export function Sidebar({ onAddAccount }: { onAddAccount: () => void }) {
             }}
             title={sidebarExpanded ? undefined : label}
             className={cn(
-              'group mb-0.5 flex w-full items-center gap-2.5 rounded-full py-1.5 text-left',
-              sidebarExpanded ? 'px-3' : 'px-4',
+              'group mb-0.5 flex w-full items-center rounded-full py-1.5 text-left',
+              sidebarExpanded ? 'gap-2.5 px-3' : 'justify-center px-0',
               view === v
                 ? 'glass-pill text-ink font-semibold'
                 : 'text-ink-muted glass-hover hover:text-ink focus-visible:text-ink',
@@ -364,8 +367,8 @@ export function Sidebar({ onAddAccount }: { onAddAccount: () => void }) {
             }}
             title={sidebarExpanded ? undefined : 'Sprint board'}
             className={cn(
-              'group mb-0.5 flex w-full items-center gap-2.5 rounded-full py-1.5 text-left',
-              sidebarExpanded ? 'px-3' : 'px-4',
+              'group mb-0.5 flex w-full items-center rounded-full py-1.5 text-left',
+              sidebarExpanded ? 'gap-2.5 px-3' : 'justify-center px-0',
               view === 'home' && kanbanOpen
                 ? 'glass-pill text-ink font-semibold'
                 : 'text-ink-muted glass-hover hover:text-ink focus-visible:text-ink',
@@ -400,8 +403,8 @@ export function Sidebar({ onAddAccount }: { onAddAccount: () => void }) {
           onClick={onAddAccount}
           title={sidebarExpanded ? undefined : 'Add account'}
           className={cn(
-            'text-ink-muted glass-hover hover:text-ink flex items-center gap-2.5 rounded-full',
-            sidebarExpanded ? 'flex-1 px-3 py-1.5 text-left' : 'h-8 w-9 justify-center overflow-hidden',
+            'text-ink-muted glass-hover hover:text-ink flex items-center rounded-full',
+            sidebarExpanded ? 'flex-1 gap-2.5 px-3 py-1.5 text-left' : 'h-8 w-9 justify-center overflow-hidden',
           )}
         >
           <Plus size={16} strokeWidth={2.2} className="shrink-0" />

@@ -192,7 +192,7 @@ function FreeSlotList({
 
 /** Left column: this moment, what's next, the rest of today and open time. */
 /** Width of the Agenda's glass pane, expanded and folded to its rail. */
-export const AGENDA_PANE_W = { expanded: 320, collapsed: 76 } as const;
+export const AGENDA_PANE_W = { expanded: 320, collapsed: 92 } as const;
 
 /** What both the pane and its rail show: now, the current or next event, and
  *  how far through the current stretch of the day we are. */
