@@ -285,6 +285,24 @@ describe('insertGoogleEvent', () => {
     expect(body.recurrence).toEqual(['RRULE:FREQ=DAILY']);
   });
 
+  it('lists guests as attendees', () => {
+    const body = gEventInsertBody(
+      {
+        title: 'Newsletters',
+        startMs: start,
+        endMs: start + 1_800_000,
+        allDay: false,
+        guests: [{ email: 'gio@x.org', name: 'Giovanni' }, { email: 'aly@x.org' }],
+      },
+      'UTC',
+      'r',
+    );
+    expect(body.attendees).toEqual([
+      { email: 'gio@x.org', displayName: 'Giovanni' },
+      { email: 'aly@x.org' },
+    ]);
+  });
+
   it('sends an auto-declining out of office as midnight-to-midnight times', () => {
     const body = gEventInsertBody(
       {

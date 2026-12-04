@@ -494,6 +494,11 @@ body {
 .dark .ai-glass.chat-menu {
   background: linear-gradient(160deg, rgb(52 52 60 / 0.96), rgb(32 32 38 / 0.94));
 }
+/* Find a time: the app's own background colour at 80%, keeping the blur and rim. */
+.ai-glass.chat-menu.find-time,
+.dark .ai-glass.chat-menu.find-time {
+  background: color-mix(in srgb, var(--color-app) 80%, transparent);
+}
 /* Reply-idea chips inside the frosted AI bubble keep a visible rim. */
 .chat-wash .chat-ai-bubble .qr-field {
   background: rgb(255 255 255 / 0.55);
@@ -836,6 +841,21 @@ body {
 }
 .signature-editor a {
   color: #1a56c8;
+}
+
+/* Agenda timeline: free time as a light striped band with "+ Book". */
+.free-band {
+  background: repeating-linear-gradient(
+    135deg,
+    transparent 0 6px,
+    color-mix(in srgb, var(--color-accent) 9%, transparent) 6px 8px
+  );
+}
+.free-band:hover {
+  background-color: color-mix(in srgb, var(--color-accent) 6%, transparent);
+}
+.free-band:focus-visible {
+  background-color: var(--color-accent-soft);
 }
 
 /* Holidays in the calendar (out of office, "Paris office closed"): a quiet

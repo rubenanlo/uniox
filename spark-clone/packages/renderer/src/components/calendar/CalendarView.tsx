@@ -1,6 +1,8 @@
+import { AgendaPlanner } from './AgendaPlanner';
 import { ChevronLeft, ChevronRight, PanelLeft, PanelRight } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { freeSlots } from '../../lib/agenda';
+import { moveAgendaFocus } from '../../lib/agendaNav';
 import { api } from '../../lib/api';
 import { addDays, rangeForView, startOfDay, viewTitle } from '../../lib/calendarMonth';
 import { expandEvent } from '../../lib/rrule';
@@ -39,14 +41,18 @@ function openSelect(select: HTMLSelectElement) {
 }
 
 /** F in Agenda: open the form on the next free slot today, else tomorrow. */
-async function bookNextFreeSlot() {
+/** Opens Find a time on the first free slot of `dayMs` (from now on, when
+ *  that's today), or of the next day when the rest of it is booked. */
+async function bookNextFreeSlot(dayMs = Date.now()) {
   const now = Date.now();
-  const today = startOfDay(now);
-  const end = addDays(today, 2);
-  const rows = await api.query('calendar:events', { startMs: today, endMs: end });
-  const events = rows.flatMap((e) => expandEvent(e, today, end));
-  const slot = freeSlots(events, today, now)[0] ?? freeSlots(events, addDays(today, 1))[0];
-  if (slot) useCalendar.getState().bookSlot(slot);
+  const day = Math.max(startOfDay(dayMs), startOfDay(now));
+  const end = addDays(day, 2);
+  const rows = await api.query('calendar:events', { startMs: day, endMs: end });
+  const events = rows.flatMap((e) => expandEvent(e, day, end));
+  const slot = freeSlots(events, day, now)[0] ?? freeSlots(events, addDays(day, 1))[0];
+  const st = useCalendar.getState();
+  if (slot) st.bookSlot(slot);
+  else st.openForm(newDraft(day, st.calendars));
 }
 
 export function CalendarView({ onAddAccount }: { onAddAccount(): void }) {
@@ -65,6 +71,8 @@ export function CalendarView({ onAddAccount }: { onAddAccount(): void }) {
         e.stopPropagation();
       };
 
+      // Agenda's composer (Find a time) handles its own keys.
+      if (st.planner) return;
       // The calendars modal owns the keyboard while open: Esc or P closes it,
       // everything else (typing in its people search) passes through.
       if (st.calendarsOpen) {
@@ -115,7 +123,7 @@ export function CalendarView({ onAddAccount }: { onAddAccount(): void }) {
           return;
         case 'c':
           stop();
-          st.openForm(newDraft(st.cursor, st.calendars));
+          void bookNextFreeSlot(st.cursor);
           return;
         case 'm':
           stop();
@@ -150,10 +158,14 @@ export function CalendarView({ onAddAccount }: { onAddAccount(): void }) {
         case 'Enter':
           if ((e.target as HTMLElement | null)?.closest?.('button, a, input')) return;
           stop();
-          st.openForm(newDraft(st.cursor, st.calendars));
+          void bookNextFreeSlot(st.cursor);
           return;
         case 'ArrowRight':
           stop();
+          if (st.view === 'agenda') {
+            moveAgendaFocus('ArrowRight');
+            return;
+          }
           st.moveCursorBy(1);
           return;
         case 'ArrowLeft':
@@ -161,19 +173,23 @@ export function CalendarView({ onAddAccount }: { onAddAccount(): void }) {
           // mail rail stays reachable with / (never ← here, which used to
           // reveal it at the range's left edge and block going back).
           stop();
+          if (st.view === 'agenda') {
+            moveAgendaFocus('ArrowLeft');
+            return;
+          }
           st.moveCursorBy(-1);
           return;
         case 'ArrowDown':
         case 'ArrowUp': {
           stop();
           const dir = e.key === 'ArrowDown' ? 1 : -1;
-          if (st.view === 'month') st.moveCursorBy(dir * 7);
-          // Week/Day: arrows scroll the time grid by one hour step (spec §1);
-          // Agenda scrolls its list the same way.
-          else
-            document
-              .querySelector(st.view === 'agenda' ? '[data-agenda-list]' : '[data-timegrid]')
-              ?.scrollBy({ top: dir * 48 });
+          // Agenda: arrows walk every event, free slot and chip in the view.
+          if (st.view === 'agenda') {
+            if (!moveAgendaFocus(e.key))
+              document.querySelector('[data-agenda-list]')?.scrollBy({ top: dir * 48 });
+          } else if (st.view === 'month') st.moveCursorBy(dir * 7);
+          // Week/Day: arrows scroll the time grid by one hour step (spec §1).
+          else document.querySelector('[data-timegrid]')?.scrollBy({ top: dir * 48 });
           return;
         }
         case 'Escape':
@@ -205,6 +221,7 @@ export function CalendarView({ onAddAccount }: { onAddAccount(): void }) {
     <div className="flex h-full min-w-0 flex-1 py-10">
       <CalendarSidebar onAddAccount={onAddAccount} />
       <CalendarsDialog onAddAccount={onAddAccount} />
+      <AgendaPlanner />
       <div className="flex h-full min-w-0 flex-1 flex-col">
         {/* With the TopBar hidden, this header is the window-drag surface; when
             the calendar sidebar is collapsed it also clears the macOS traffic

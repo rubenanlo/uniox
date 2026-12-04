@@ -200,7 +200,7 @@ export function ReplyWidget({
         toggleUnread();
       } else if (metaKey(e) && e.shiftKey && k === 'a') {
         e.preventDefault();
-        showTimes();
+        chat.shareTimes();
       } else if (metaKey(e) && e.shiftKey && k === 'c') {
         e.preventDefault();
         chat.setCcOpen(true);

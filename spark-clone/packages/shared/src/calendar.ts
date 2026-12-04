@@ -63,6 +63,9 @@ export interface CalendarEventInput {
   /** Create-only out of office on a Google account: Google declines existing
    *  and new invites that conflict with it, on that account only. */
   autoDecline?: boolean;
+  /** Create-only, Google calendars: invite these people. Google emails them
+   *  its usual invitation (sendUpdates=all). */
+  guests?: { email: string; name?: string }[];
 }
 
 /**

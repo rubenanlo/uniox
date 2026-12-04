@@ -166,8 +166,9 @@ function FreeSlotList({
         <button
           key={f.startMs}
           onClick={() => bookSlot(f)}
+          data-agenda-nav="left"
           className={cn(
-            'group/slot hover:bg-surface -mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-1.5 text-left',
+            'group/slot hover:bg-surface focus-visible:bg-accent-soft outline-none -mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-1.5 text-left',
             selected?.startMs === f.startMs && 'bg-surface ring-1 ring-[var(--color-aqua)]',
           )}
         >
@@ -235,7 +236,9 @@ function NowColumn({ now, calendars }: { now: number; calendars: Calendar[] }) {
         <div className="bg-sunken mt-3 h-1.5 overflow-hidden rounded-full">
           <div
             className="bg-ink-muted h-full rounded-full"
-            style={{ width: `${Math.round(Math.max(0, Math.min(1, progress)) * 100)}%` }}
+            style={{
+              width: `${Math.round(Math.max(0, Math.min(1, progress)) * 100)}%`,
+            }}
           />
         </div>
       )}
@@ -243,7 +246,8 @@ function NowColumn({ now, calendars }: { now: number; calendars: Calendar[] }) {
       {next && (
         <button
           onClick={() => openDetails(next)}
-          className="bg-surface border-hairline hover:border-ink-faint/50 mt-7 rounded-2xl border p-4 text-left"
+          data-agenda-nav="left"
+          className="bg-surface border-hairline hover:border-ink-faint/50 focus-visible:bg-accent-soft mt-7 rounded-2xl border p-4 text-left outline-none"
         >
           <Eyebrow>Next · in {durationLabel(next.startMs - now)}</Eyebrow>
           <div className="mt-2 flex items-start gap-3">
@@ -271,7 +275,8 @@ function NowColumn({ now, calendars }: { now: number; calendars: Calendar[] }) {
               <button
                 key={e.id}
                 onClick={() => openDetails(e)}
-                className="hover:bg-surface -mx-2 flex items-center gap-3 rounded-lg px-2 py-1 text-left text-[13px]"
+                data-agenda-nav="left"
+                className="hover:bg-surface -mx-2 flex items-center gap-3 rounded-lg px-2 py-1 text-left text-[13px] outline-none focus-visible:bg-accent-soft"
               >
                 <span className="text-ink-faint w-16 shrink-0 text-[11.5px] tabular-nums">
                   {timeLabel(e.startMs)}
@@ -318,7 +323,8 @@ function NowColumn({ now, calendars }: { now: number; calendars: Calendar[] }) {
               <button
                 key={a.id}
                 onClick={() => openDetails(a)}
-                className="text-ink max-w-full truncate rounded-full px-2.5 py-1 text-[11.5px]"
+                data-agenda-nav="left"
+                className="text-ink focus-visible:ring-accent max-w-full truncate rounded-full px-2.5 py-1 text-[11.5px] outline-none focus-visible:ring-2"
                 style={{ background: softFill(eventColor(a, calendars), 22) }}
               >
                 {a.title || '(untitled)'}
@@ -331,68 +337,133 @@ function NowColumn({ now, calendars }: { now: number; calendars: Calendar[] }) {
   );
 }
 
-/** A free stretch between two cards, drawn as space sized by its length. */
-function Gap({ slot, label }: { slot: Slot; label?: string }) {
+/** "4:30" and "PM" apart, so the time can be set big and the period small. */
+function splitTime(ms: number): { main: string; period?: string } {
+  const parts = new Intl.DateTimeFormat(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  }).formatToParts(ms);
+  return {
+    main: parts
+      .filter((p) => p.type !== 'dayPeriod')
+      .map((p) => p.value)
+      .join('')
+      .trim(),
+    period: parts.find((p) => p.type === 'dayPeriod')?.value,
+  };
+}
+
+/** A free stretch on the timeline: a light striped band with "+ Book". */
+function FreeBand({ slot, label }: { slot: Slot; label: string }) {
   const bookSlot = useCalendar((s) => s.bookSlot);
-  const mins = (slot.endMs - slot.startMs) / MIN;
   return (
     <button
       onClick={() => bookSlot(slot)}
-      className="group/gap text-ink-faint hover:text-ink flex w-full items-center gap-3 pl-[84px] text-left text-[11px]"
-      style={{ height: Math.min(64, 20 + mins * 0.12) }}
+      data-agenda-nav="right"
+      className="free-band outline-none text-ink-muted hover:text-ink mb-3.5 ml-[124px] flex w-[calc(100%-124px)] items-center rounded-[10px] px-3 py-[7px] text-left text-[12.5px] tabular-nums"
     >
-      <span className="border-hairline group-hover/gap:border-ink-faint h-full border-l-2 border-dotted" />
-      <span className="group-hover/gap:hidden">
-        {label ?? `${durationLabel(slot.endMs - slot.startMs)} free`}
-      </span>
-      <span className="hidden items-center gap-1 font-medium group-hover/gap:flex">
-        <Plus size={11} /> Book {timeLabel(slot.startMs)}
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span className="text-accent ml-3 flex shrink-0 items-center gap-0.5 font-semibold">
+        <Plus size={12} /> Book
       </span>
     </button>
   );
 }
 
-function EventCard({
+function freeLabel(slot: Slot, fromNow: boolean): string {
+  const len = durationLabel(slot.endMs - slot.startMs);
+  return fromNow
+    ? `Free until ${timeLabel(slot.endMs)} · ${len}`
+    : `Free ${timeLabel(slot.startMs)} – ${timeLabel(slot.endMs)} · ${len}`;
+}
+
+/** One event: the start time big on the left, a dot on the river, the title. */
+function TimelineEvent({
   event,
   color,
   selected,
   done,
+  last,
+  now,
+  start,
 }: {
   event: CalendarEvent;
   color: string;
   selected: boolean;
   done: boolean;
+  last: boolean;
+  now: number;
+  /** Where ↓ lands first in the view: the event you're in or next today. */
+  start?: boolean;
 }) {
   const openDetails = useCalendar((s) => s.openDetails);
-  const mins = (event.endMs - event.startMs) / MIN;
+  const { main, period } = splitTime(event.startMs);
+  const len = event.endMs - event.startMs;
+  const current = event.startMs <= now && event.endMs > now;
   return (
-    <div className={cn('flex items-stretch gap-3 py-1', done && 'opacity-50')}>
-      <span className="text-ink-faint w-[72px] shrink-0 pt-2 text-right text-[11.5px] tabular-nums">
-        {timeLabel(event.startMs)}
+    <button
+      onClick={() => openDetails(event)}
+      data-agenda-nav="right"
+      data-agenda-start={start ? '' : undefined}
+      className={cn('group/ev flex w-full gap-3.5 text-left outline-none', done && 'opacity-50')}
+    >
+      <span className="w-[96px] shrink-0 text-right leading-[1.2] tabular-nums">
+        <span className="text-ink block text-[19px] font-semibold tracking-[-0.01em]">{main}</span>
+        <span className="text-ink-faint block text-[11.5px] font-medium">
+          {period ? `${period} · ` : ''}
+          {durationLabel(len)}
+        </span>
       </span>
-      <button
-        onClick={() => openDetails(event)}
-        className="flex min-w-0 flex-1 items-start gap-3 rounded-xl px-3 py-2 text-left"
-        style={{
-          background: softFill(color, 13),
-          minHeight: Math.min(76, 34 + mins * 0.11),
-          boxShadow: `inset 3px 0 0 ${color}` + (selected ? `, 0 0 0 1.5px ${color}` : ''),
-        }}
+      <span className="flex w-3.5 shrink-0 flex-col items-center">
+        <span
+          className="mt-1.5 h-3 w-3 shrink-0 rounded-full"
+          style={{
+            background: color,
+            boxShadow: `0 0 0 4px ${softFill(color, 16)}`,
+          }}
+        />
+        {!last && <span className="bg-hairline mt-1 w-[2px] flex-1" />}
+      </span>
+      <span
+        className={cn(
+          'group-hover/ev:bg-surface group-focus-visible/ev:bg-accent-soft -mt-1 mb-2.5 min-w-0 flex-1 rounded-xl px-2.5 pt-1 pb-2',
+          selected && 'bg-surface',
+        )}
+        style={selected ? { boxShadow: `0 0 0 1.5px ${color}` } : undefined}
       >
-        <span className="text-ink min-w-0 flex-1 truncate text-[13px] font-medium">
-          {event.eventType === 'outOfOffice' && '⊗ '}
-          {event.title || '(untitled)'}
+        <span className="flex items-center gap-2">
+          <span className="text-ink min-w-0 truncate text-[15px] font-semibold">
+            {event.eventType === 'outOfOffice' && '⊗ '}
+            {event.title || '(untitled)'}
+          </span>
+          {event.meetingUrl && <Video size={14} className="text-ink-faint shrink-0" />}
         </span>
-        {event.meetingUrl && <Video size={13} className="text-ink-faint mt-0.5 shrink-0" />}
-        <span className="text-ink-muted shrink-0 text-[11.5px] tabular-nums">
-          {durationLabel(mins * MIN)}
+        <span className="text-ink-muted block text-[12.5px] tabular-nums">
+          until {timeLabel(event.endMs)}
+          {event.meetingUrl && ' · Google Meet'}
         </span>
-      </button>
-    </div>
+        {current && (
+          <>
+            <span className="bg-hairline mt-2 block h-1 w-full max-w-[260px] overflow-hidden rounded-full">
+              <span
+                className="block h-full rounded-full"
+                style={{
+                  width: `${Math.round(((now - event.startMs) / len) * 100)}%`,
+                  background: color,
+                }}
+              />
+            </span>
+            <span className="text-ink-faint mt-1 block text-[11.5px] tabular-nums">
+              {durationLabel(now - event.startMs)} in · {durationLabel(event.endMs - now)} left
+            </span>
+          </>
+        )}
+      </span>
+    </button>
   );
 }
 
-/** Right column: the coming days as a running list with breathing room. */
+/** Right column: the coming days as a timeline, start times first and big. */
 function AgendaList({ now, calendars }: { now: number; calendars: Calendar[] }) {
   const anchor = useCalendar((s) => s.anchor);
   const cursor = useCalendar((s) => s.cursor);
@@ -423,108 +494,126 @@ function AgendaList({ now, calendars }: { now: number; calendars: Calendar[] }) 
     <section
       ref={listRef}
       data-agenda-list
-      className="border-hairline min-w-0 flex-1 overflow-x-hidden overflow-y-auto border-l pr-1 pb-10 pl-7"
+      className="border-hairline min-w-0 flex-1 overflow-x-hidden overflow-y-auto border-l pr-2 pb-10 pl-5"
     >
-      {behind > 0 && (
-        <button
-          onClick={() => setView('week')}
-          className="text-ink-faint hover:text-ink border-hairline flex w-full items-center gap-2 border-b pb-3 text-left text-[12px]"
-        >
-          <ChevronRight size={13} />
-          Earlier this week · {behind} event{behind === 1 ? '' : 's'} behind you
-        </button>
-      )}
       {days.map((day) => {
         const isToday = day === today;
         const past = day < today;
         const timed = timedOn(events, day).filter((e) => !isToday || e.endMs > now);
         const allDay = allDayOn(events, day);
         const holiday = holidays.get(day);
+        const free = past ? [] : freeSlots(events, day, isToday ? now : 0);
+        const freeMs = free.reduce((n, s) => n + s.endMs - s.startMs, 0);
         let cur = isToday ? now : day + WORK_START * HOUR;
         const label = isToday
           ? 'Today'
           : day === addDays(today, 1)
             ? 'Tomorrow'
             : new Date(day).toLocaleDateString(undefined, { weekday: 'long' });
-        const month =
-          new Date(day).getMonth() !== new Date(today).getMonth() || new Date(day).getDate() === 1
-            ? new Date(day).toLocaleDateString(undefined, { month: 'short' })
-            : '';
+        const d = new Date(day);
+        const otherMonth = d.getMonth() !== new Date(today).getMonth();
+        const date =
+          isToday || day === addDays(today, 1)
+            ? `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${d.getDate()}`
+            : `${d.getDate()}`;
+        const month = otherMonth ? ` ${d.toLocaleDateString(undefined, { month: 'short' })}` : '';
+        const meta = [
+          timed.length ? `${timed.length} event${timed.length === 1 ? '' : 's'}` : '',
+          freeMs ? `${durationLabel(freeMs)} free` : '',
+        ]
+          .filter(Boolean)
+          .join(' · ');
         return (
           <div
             key={day}
             data-day={day}
             className={cn(
-              'grid grid-cols-[104px_minmax(0,1fr)] gap-5 pt-6',
+              'pt-5',
               holiday &&
-                'holiday-day -ml-4 mt-3 rounded-xl border-l-2 border-accent pb-4 pl-[14px]',
+                'holiday-day mt-3 -ml-3 rounded-xl border-l-2 border-accent pb-3 pl-[10px]',
             )}
           >
-            <div className={cn(past && 'opacity-60')}>
-              <div
+            <div
+              className={cn(
+                'mb-3 flex flex-wrap items-baseline gap-x-2.5 gap-y-1',
+                past && 'opacity-60',
+              )}
+            >
+              <span
                 className={cn(
-                  'text-[11px] font-semibold tracking-[0.12em] uppercase',
-                  isToday ? 'text-danger' : day === cursor ? 'text-accent' : 'text-ink-faint',
+                  'text-[12px] font-bold tracking-[0.1em] uppercase',
+                  isToday ? 'text-danger' : day === cursor ? 'text-accent' : 'text-ink-muted',
                 )}
               >
-                {label}
-              </div>
-              <div className="text-ink flex items-baseline gap-1.5">
-                <span className="text-[40px] leading-none font-light tabular-nums">
-                  {new Date(day).getDate()}
-                </span>
-                {month && <span className="text-ink-muted text-[13px]">{month}</span>}
-              </div>
+                {label} · {date}
+                {month}
+              </span>
               {holiday && (
-                <div className="text-accent mt-1.5 text-[10.5px] font-semibold tracking-[0.1em] uppercase">
+                <span className="text-accent text-[10.5px] font-semibold tracking-[0.1em] uppercase">
                   Holiday
-                </div>
+                </span>
               )}
-              <div className="mt-2 flex flex-col gap-1">
+              {meta && <span className="text-ink-faint text-[12.5px]">{meta}</span>}
+              {isToday && behind > 0 && (
+                <button
+                  onClick={() => setView('week')}
+                  data-agenda-nav="right"
+                  className="text-ink-faint hover:text-ink focus-visible:text-accent outline-none ml-auto flex items-center gap-0.5 text-[12px]"
+                >
+                  {behind} earlier this week <ChevronRight size={12} />
+                </button>
+              )}
+            </div>
+            {allDay.length > 0 && (
+              <div className="mb-3 ml-[124px] flex flex-wrap gap-1.5">
                 {allDay.map((a) => (
                   <button
                     key={a.id}
                     onClick={() => openDetails(a)}
-                    className="text-ink-muted hover:text-ink flex items-center gap-1.5 text-left text-[11px]"
+                    data-agenda-nav="right"
+                    className="text-ink focus-visible:ring-accent max-w-full truncate rounded-full px-2.5 py-0.5 text-[11.5px] outline-none hover:brightness-110 focus-visible:ring-2"
+                    style={{
+                      background: softFill(eventColor(a, calendars), 22),
+                    }}
                   >
-                    <span
-                      className="h-1.5 w-1.5 shrink-0 rounded-full"
-                      style={{ background: eventColor(a, calendars) }}
-                    />
-                    <span className="truncate">{a.title || '(untitled)'}</span>
+                    {a.title || '(untitled)'}
                   </button>
                 ))}
               </div>
-            </div>
-            <div>
-              {!timed.length && !past && (
-                <Gap
-                  slot={{
-                    startMs: Math.max(cur, day + WORK_START * HOUR),
-                    endMs: day + WORK_END * HOUR,
-                  }}
-                  label={isToday ? 'Nothing else today' : 'Free all day'}
-                />
-              )}
-              {!timed.length && past && (
-                <p className="text-ink-faint pt-2 text-[12px]">Nothing scheduled</p>
-              )}
-              {timed.map((e) => {
-                const gap = { startMs: cur, endMs: e.startMs };
-                cur = Math.max(cur, e.endMs);
-                return (
-                  <div key={e.id}>
-                    {!past && gap.endMs - gap.startMs >= MIN_SLOT_MINS * MIN && <Gap slot={gap} />}
-                    <EventCard
-                      event={e}
-                      color={eventColor(e, calendars)}
-                      selected={e.id === selectedId}
-                      done={e.endMs <= now}
-                    />
-                  </div>
-                );
-              })}
-            </div>
+            )}
+            {!timed.length && !past && (
+              <FreeBand
+                slot={{
+                  startMs: Math.max(cur, day + WORK_START * HOUR),
+                  endMs: day + WORK_END * HOUR,
+                }}
+                label={isToday ? 'Nothing else today' : 'Free all day'}
+              />
+            )}
+            {!timed.length && past && (
+              <p className="text-ink-faint mb-3 ml-[124px] text-[12px]">Nothing scheduled</p>
+            )}
+            {timed.map((e, i) => {
+              const gap = { startMs: cur, endMs: e.startMs };
+              const fromNow = isToday && cur === now;
+              cur = Math.max(cur, e.endMs);
+              return (
+                <div key={e.id}>
+                  {!past && gap.endMs - gap.startMs >= MIN_SLOT_MINS * MIN && (
+                    <FreeBand slot={gap} label={freeLabel(gap, fromNow)} />
+                  )}
+                  <TimelineEvent
+                    event={e}
+                    color={eventColor(e, calendars)}
+                    selected={e.id === selectedId}
+                    done={e.endMs <= now}
+                    last={i === timed.length - 1}
+                    now={now}
+                    start={isToday && i === 0}
+                  />
+                </div>
+              );
+            })}
           </div>
         );
       })}

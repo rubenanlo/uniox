@@ -243,6 +243,8 @@ export interface GEventInsert {
   addMeet?: boolean;
   /** Out of office that declines existing and new conflicting invites. */
   outOfOffice?: { declineMessage: string };
+  /** Guests to invite; Google emails them when the insert asks for updates. */
+  guests?: { email: string; name?: string }[];
 }
 
 export function gEventInsertBody(ev: GEventInsert, timeZone: string, requestId: string) {
@@ -272,6 +274,14 @@ export function gEventInsertBody(ev: GEventInsert, timeZone: string, requestId: 
           },
         }
       : {}),
+    ...(ev.guests?.length && !ev.outOfOffice
+      ? {
+          attendees: ev.guests.map((g) => ({
+            email: g.email,
+            ...(g.name ? { displayName: g.name } : {}),
+          })),
+        }
+      : {}),
     ...(ev.addMeet && !ev.outOfOffice
       ? {
           conferenceData: {
@@ -295,7 +305,9 @@ export async function insertGoogleEvent(
   requestId: string,
 ): Promise<GEventItem> {
   const res = await fetch(
-    `${API}/calendars/${encodeURIComponent(remoteCalendarId)}/events?conferenceDataVersion=1`,
+    `${API}/calendars/${encodeURIComponent(remoteCalendarId)}/events?conferenceDataVersion=1` +
+      // Guests get Google's own invitation email (Yes / No / Maybe).
+      (ev.guests?.length ? '&sendUpdates=all' : ''),
     {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },

@@ -1,5 +1,5 @@
 import type { Address, InviteInfo, MessageBodyPayload, MessageMeta } from '@app/shared';
-import { ArrowUp, CalendarCheck, Forward, Loader2, NotebookPen, Sparkles, X } from 'lucide-react';
+import { ArrowUp, CalendarCheck, ChevronRight, Forward, Loader2, NotebookPen, Sparkles, X } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { EditorContent, Extension, useEditor } from '@tiptap/react';
@@ -9,6 +9,7 @@ import { daysPhrase } from '../../lib/meetingDays';
 import { cn, hueOf, initials } from '../../lib/utils';
 import { Keycaps } from '../ui/Keycap';
 import { FileCard, SLOT_DRAG_TYPE, SlotCard, slotDay } from './Cards';
+import { PeopleCalendar } from '../reading/PeopleCalendar';
 import { useInvite } from '../invite/InviteCard';
 import { InviteChatCard } from './InviteChatCard';
 import { ForwardCard } from './ForwardCard';
@@ -304,7 +305,38 @@ function PlannedMeeting({ chat }: { chat: ChatThread }) {
 
 /** Suggested times as cards to pick (or drag into the reply). */
 export function TimesNote({ chat }: { chat: ChatThread }) {
-  const { times, picks, togglePick, meeting } = chat;
+  const { times, picks, togglePick, setPicks, calendar, meeting } = chat;
+  const surface = useContext(ChatSurface);
+  const [picking, setPicking] = useState(false);
+  // The bigger picker needs room: the reading pane, not the island.
+  const pickLink =
+    calendar && surface === 'pane' ? (
+      <button
+        onClick={() => setPicking(true)}
+        className="text-accent ml-auto flex items-center gap-1 text-[12.5px] font-semibold hover:underline"
+      >
+        Pick on calendar <ChevronRight size={13} />
+      </button>
+    ) : null;
+  const picker =
+    picking && calendar ? (
+      <PeopleCalendar
+        grid={calendar.grid}
+        people={calendar.people}
+        initial={picks}
+        invite={{ title: chat.inviteTitle, write: chat.writeInvite, accountId: chat.accountId }}
+        onClose={() => setPicking(false)}
+        onDone={(p, cc) => {
+          setPicks(p);
+          // People added in the picker join the reply's Cc.
+          if (cc.length) {
+            chat.setCcText((t) => [t.trim(), ...cc.map((a) => (a.name ? `${a.name} <${a.email}>` : a.email))].filter(Boolean).join(', '));
+            chat.setCcOpen(true);
+          }
+          setPicking(false);
+        }}
+      />
+    ) : null;
   if (meeting) {
     return (
       <AiRow key="times-meeting" className="qr-msg-in">
@@ -324,7 +356,10 @@ export function TimesNote({ chat }: { chat: ChatThread }) {
           <Loader2 size={14} className="animate-spin" /> Checking calendars…
         </p>
       ) : times === 'none' ? (
-        <p className="text-ink-muted text-[13.5px]">I couldn’t find a time that suits everyone this week.</p>
+        <>
+          <p className="text-ink-muted text-[13.5px]">I couldn’t find a time that suits everyone this week.</p>
+          {pickLink && <div className="mt-2 flex">{pickLink}</div>}
+        </>
       ) : (
         <>
           <p className="text-[14.5px] leading-normal">
@@ -333,18 +368,26 @@ export function TimesNote({ chat }: { chat: ChatThread }) {
               : `${who ? `${who} are` : 'You’re'} free${times.onDays?.length ? ` ${daysPhrase(times.onDays)}` : ''} at:`}
           </p>
           <div className="mt-2.5 flex flex-wrap gap-2.5">
-            {times.slots.map((s) => (
-              <SlotCard
-                key={s.startMs}
-                slot={s}
-                people={times.people}
-                picked={picks.some((p) => p.startMs === s.startMs)}
-                onToggle={() => togglePick(s)}
-              />
-            ))}
+            {[
+              ...times.slots,
+              // Times picked on the calendar that aren't among the suggestions.
+              ...picks.filter((p) => !times.slots.some((s) => s.startMs === p.startMs)),
+            ]
+              .sort((a, b) => a.startMs - b.startMs)
+              .map((s) => (
+                <SlotCard
+                  key={s.startMs}
+                  slot={s}
+                  people={times.people}
+                  picked={picks.some((p) => p.startMs === s.startMs)}
+                  onToggle={() => togglePick(s)}
+                />
+              ))}
           </div>
+          {pickLink && <div className="mt-2 flex">{pickLink}</div>}
         </>
       )}
+      {picker}
     </AiRow>
   );
 }
