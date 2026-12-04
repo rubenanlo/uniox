@@ -1457,3 +1457,67 @@ html[data-island='frosted'] .qr-bubble-in:has(> .qr-fold) {
 .dark .tl-ghost:hover {
   background: rgb(255 255 255 / 0.12);
 }
+
+/* A2 Liquid Glass panes (mail rail, calendar Agenda pane), 2026-12-04.
+   Flush with the window's left, top and bottom edges: the window's own
+   rounded corners clip the outer corners and only the right edge floats over
+   the app, which runs on underneath. In-window glass is CSS (the native
+   NSGlassEffectView only backs the Island and toasts). */
+.glass-rail {
+  background: color-mix(in srgb, var(--color-surface) 58%, transparent);
+  -webkit-backdrop-filter: blur(28px) saturate(1.7);
+  backdrop-filter: blur(28px) saturate(1.7);
+  box-shadow:
+    inset -1px 0 0 rgb(255 255 255 / 0.55),
+    1px 0 0 rgb(0 0 0 / 0.06),
+    10px 0 32px -12px rgb(0 0 0 / 0.16);
+}
+.dark .glass-rail {
+  background: color-mix(in srgb, var(--color-surface) 52%, transparent);
+  box-shadow:
+    inset -1px 0 0 rgb(255 255 255 / 0.09),
+    1px 0 0 rgb(0 0 0 / 0.5),
+    10px 0 32px -12px rgb(0 0 0 / 0.55);
+}
+/* The selected capsule: a brighter lens of glass on the rail. */
+.glass-pill {
+  background: linear-gradient(rgb(255 255 255 / 0.72), rgb(255 255 255 / 0.5));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.9),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.6),
+    0 1px 3px rgb(0 0 0 / 0.1);
+}
+.dark .glass-pill {
+  background: linear-gradient(rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.08));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.18),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.1),
+    0 1px 3px rgb(0 0 0 / 0.35);
+}
+.glass-hover:hover,
+.glass-hover:focus-visible {
+  background: rgb(255 255 255 / 0.38);
+}
+.dark .glass-hover:hover,
+.dark .glass-hover:focus-visible {
+  background: rgb(255 255 255 / 0.07);
+}
+/* A frosted card on the glass pane (the Agenda's Next card). */
+.glass-card {
+  background: rgb(255 255 255 / 0.45);
+  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.7), 0 1px 2px rgb(0 0 0 / 0.06);
+}
+.dark .glass-card {
+  background: rgb(255 255 255 / 0.06);
+  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.08);
+}
+/* Hover label floating beside a collapsed rail icon. */
+.glass-tip {
+  background: color-mix(in srgb, var(--color-surface) 70%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  backdrop-filter: blur(20px) saturate(1.6);
+  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.5), 0 4px 14px rgb(0 0 0 / 0.14);
+}
+.dark .glass-tip {
+  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.1), 0 4px 14px rgb(0 0 0 / 0.5);
+}

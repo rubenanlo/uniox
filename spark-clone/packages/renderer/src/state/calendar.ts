@@ -88,6 +88,9 @@ interface CalendarState {
   goToday(): void;
   toggleSidebar(): void;
   toggleRightPane(): void;
+  /** Agenda's left glass pane folded down to its narrow rail (`/`). Remembered across launches. */
+  agendaPaneCollapsed: boolean;
+  toggleAgendaPane(): void;
   openDetails(event: CalendarEvent): void;
   openForm(
     draft: Partial<EventDraft> & { startMs: number; endMs: number },
@@ -116,6 +119,16 @@ interface CalendarState {
   remove(id: string): Promise<string | null>;
 }
 
+const AGENDA_PANE_KEY = 'calendar:agendaPaneCollapsed';
+
+function readAgendaPaneCollapsed(): boolean {
+  try {
+    return localStorage.getItem(AGENDA_PANE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export const useCalendar = create<CalendarState>((set, get) => ({
   view: 'agenda',
   anchor: startOfDay(Date.now()),
@@ -124,6 +137,7 @@ export const useCalendar = create<CalendarState>((set, get) => ({
   calendars: [],
   sidebarOpen: false,
   rightPaneOpen: false,
+  agendaPaneCollapsed: readAgendaPaneCollapsed(),
   gridPanes: { sidebar: true, right: true },
   rightPane: { kind: 'shortcuts' },
   calendarsOpen: false,
@@ -195,6 +209,16 @@ export const useCalendar = create<CalendarState>((set, get) => ({
 
   toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
   toggleRightPane: () => set((s) => ({ rightPaneOpen: !s.rightPaneOpen })),
+  toggleAgendaPane: () =>
+    set((s) => {
+      const agendaPaneCollapsed = !s.agendaPaneCollapsed;
+      try {
+        localStorage.setItem(AGENDA_PANE_KEY, agendaPaneCollapsed ? '1' : '0');
+      } catch {
+        // Storage can be unavailable (tests, private contexts): the toggle still works for this run.
+      }
+      return { agendaPaneCollapsed };
+    }),
   openDetails: (event) =>
     set({ rightPane: { kind: 'details', event }, rightPaneOpen: true, pendingMove: null }),
   openForm: (partial, returnTo) => {

@@ -1,3 +1,4 @@
+import { useCalendar } from '../state/calendar';
 import { bundleByRowId, useUi } from '../state/store';
 
 /**
@@ -28,13 +29,21 @@ export function focusSidebar(): void {
 }
 
 /**
- * The `/` shortcut. On every view except Home it expands/collapses the sticky
- * rail (classic behavior). On Home the sidebar auto-hides, so `/` instead
+ * The `/` shortcut. On the mail views it expands/collapses the sticky rail
+ * (classic behavior). In Calendar it collapses the calendar's own left pane
+ * the same way: Agenda's glass pane folds to its rail, the grid views toggle
+ * the calendars sidebar. On Home the sidebar auto-hides, so `/` instead
  * reveals and focuses it — or blurs it back off-canvas if it's already showing.
  */
 export function toggleSidebarReveal(): void {
   const ui = useUi.getState();
-  if (ui.view !== 'home' && ui.view !== 'calendar') {
+  if (ui.view === 'calendar') {
+    const cal = useCalendar.getState();
+    if (cal.view === 'agenda') cal.toggleAgendaPane();
+    else cal.toggleSidebar();
+    return;
+  }
+  if (ui.view !== 'home') {
     ui.toggleSidebar();
     return;
   }

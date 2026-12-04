@@ -241,7 +241,7 @@ const GROUPS: { title: string; items: [string, string][] }[] = [
       ['Calendars', 'P'],
       ['Sidebar', '⌘ \\'],
       ['This panel', '⌘ /'],
-      ['Mail rail', '/'],
+      ['Collapse pane (Agenda) / sidebar', '/'],
       ['Back to mail', 'Esc'],
     ],
   },

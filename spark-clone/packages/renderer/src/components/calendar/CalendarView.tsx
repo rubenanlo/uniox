@@ -10,7 +10,7 @@ import { cn } from '../../lib/utils';
 import { assistantOwnsEscape } from '../../state/assistant';
 import { newDraft, useCalendar } from '../../state/calendar';
 import { useUi } from '../../state/store';
-import { AgendaView } from './AgendaView';
+import { AGENDA_PANE_W, AgendaPane, AgendaView } from './AgendaView';
 import { CalendarSearch } from './CalendarSearch';
 import { CalendarsDialog } from './CalendarsDialog';
 import { CalendarSidebar } from './CalendarSidebar';
@@ -218,7 +218,22 @@ export function CalendarView({ onAddAccount }: { onAddAccount(): void }) {
   const days = useMemo(() => rangeForView(view, anchor).days, [view, anchor]);
 
   return (
-    <div className="flex h-full min-w-0 flex-1 py-10">
+    <div
+      // In Agenda the glass now pane floats at the window's left edge; the
+      // rest of the calendar (and the mini month, if opened with ⌘\\) starts
+      // past it.
+      style={
+        view === 'agenda'
+          ? {
+              // Expanded, the pane overlays the agenda rather than pushing
+              // it, so the layout holds still while it opens and closes.
+              paddingLeft: AGENDA_PANE_W.collapsed,
+            }
+          : undefined
+      }
+      className="relative flex h-full min-w-0 flex-1 py-10 transition-[padding] duration-[220ms] ease-[cubic-bezier(0.2,0,0,1)]"
+    >
+      {view === 'agenda' && <AgendaPane />}
       <CalendarSidebar onAddAccount={onAddAccount} />
       <CalendarsDialog onAddAccount={onAddAccount} />
       <AgendaPlanner />
@@ -227,16 +242,19 @@ export function CalendarView({ onAddAccount }: { onAddAccount(): void }) {
             the calendar sidebar is collapsed it also clears the macOS traffic
             lights (same 84px inset the TopBar uses). */}
         <header className={cn('titlebar-drag flex items-center gap-2 px-5 pt-4 pb-3')}>
-          <button
-            onClick={s.toggleSidebar}
-            aria-label="Toggle calendar sidebar"
-            className={cn(
-              '-ml-1.5 flex h-8 w-8 items-center justify-center rounded-lg',
-              s.sidebarOpen ? 'text-ink' : 'text-ink-muted hover:text-ink',
-            )}
-          >
-            <PanelLeft size={15} />
-          </button>
+          {/* Agenda's pane has its own toggle at its foot. */}
+          {view !== 'agenda' && (
+            <button
+              onClick={s.toggleSidebar}
+              aria-label="Toggle calendar sidebar"
+              className={cn(
+                '-ml-1.5 flex h-8 w-8 items-center justify-center rounded-lg',
+                s.sidebarOpen ? 'text-ink' : 'text-ink-muted hover:text-ink',
+              )}
+            >
+              <PanelLeft size={15} />
+            </button>
+          )}
           <h1 className="text-ink text-[19px] font-bold tracking-tight">
             {view === 'agenda'
               ? new Date(anchor).toLocaleDateString(undefined, {

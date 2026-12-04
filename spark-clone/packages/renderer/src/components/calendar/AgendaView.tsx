@@ -1,4 +1,4 @@
-import { ChevronRight, Plus, Video } from 'lucide-react';
+import { ChevronRight, Clock, ListTree, PanelLeftClose, PanelLeftOpen, Plus, Video } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Calendar, CalendarEvent } from '@app/shared';
 import {
@@ -191,13 +191,15 @@ function FreeSlotList({
 }
 
 /** Left column: this moment, what's next, the rest of today and open time. */
-function NowColumn({ now, calendars }: { now: number; calendars: Calendar[] }) {
-  const openDetails = useCalendar((s) => s.openDetails);
-  const rightPane = useCalendar((s) => s.rightPane);
+/** Width of the Agenda's glass pane, expanded and folded to its rail. */
+export const AGENDA_PANE_W = { expanded: 320, collapsed: 92 } as const;
+
+/** What both the pane and its rail show: now, the current or next event, and
+ *  how far through the current stretch of the day we are. */
+function useNowState(now: number) {
   const today = startOfDay(now);
   const tomorrow = addDays(today, 1);
   const events = useTodayAndTomorrow(today);
-
   const todays = timedOn(events, today);
   const tomorrows = timedOn(events, tomorrow);
   const current = todays.find((e) => e.startMs <= now && e.endMs > now);
@@ -212,10 +214,179 @@ function NowColumn({ now, calendars }: { now: number; calendars: Calendar[] }) {
     : next && next.startMs > prevEnd
       ? (now - prevEnd) / (next.startMs - prevEnd)
       : 0;
+  return { today, tomorrow, events, todays, tomorrows, current, upcoming, next, progress };
+}
+
+/**
+ * The Agenda's left pane as Liquid Glass (A2): flush with the window's left,
+ * top and bottom edges, only its right edge floating over the agenda. `/`
+ * folds it to a narrow rail (time, progress ring, next event, shortcuts).
+ */
+export function AgendaPane() {
+  const calendars = useCalendar((s) => s.calendars);
+  const collapsed = useCalendar((s) => s.agendaPaneCollapsed);
+  const toggle = useCalendar((s) => s.toggleAgendaPane);
+  const now = useNow();
+  return (
+    <aside
+      aria-label="Now"
+      style={{ width: collapsed ? AGENDA_PANE_W.collapsed : AGENDA_PANE_W.expanded }}
+      className={cn(
+        'glass-rail absolute top-0 bottom-0 left-0 z-20 flex flex-col',
+        'transition-[width] duration-[220ms] ease-[cubic-bezier(0.2,0,0,1)]',
+        // The rail's hover labels float out past its right edge.
+        collapsed ? 'overflow-visible' : 'overflow-hidden',
+      )}
+    >
+      {/* Window-drag strip under the traffic lights. */}
+      <div className="titlebar-drag h-[60px] shrink-0" />
+      {collapsed ? (
+        <NowRail now={now} calendars={calendars} onExpand={toggle} />
+      ) : (
+        <NowColumn now={now} calendars={calendars} />
+      )}
+      <div className={cn('shrink-0 pb-3', collapsed ? 'flex justify-center' : 'px-4')}>
+        <RailTip label={collapsed ? 'Expand (/)' : 'Collapse (/)'} show={collapsed}>
+          <button
+            onClick={toggle}
+            aria-label={collapsed ? 'Expand the now pane' : 'Collapse the now pane'}
+            title={collapsed ? undefined : 'Collapse (/)'}
+            className="text-ink-muted glass-hover hover:text-ink flex h-8 w-9 items-center justify-center rounded-full"
+          >
+            {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+          </button>
+        </RailTip>
+      </div>
+    </aside>
+  );
+}
+
+/** A glass label that floats beside a rail icon on hover or focus. */
+function RailTip({
+  label,
+  show = true,
+  children,
+}: {
+  label: string;
+  show?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="group/tip relative">
+      {children}
+      {show && (
+        <span
+          role="tooltip"
+          className={cn(
+            'glass-tip text-ink pointer-events-none absolute top-1/2 left-full z-30 ml-3 -translate-y-1/2',
+            'rounded-full px-3 py-1 text-[12px] font-medium whitespace-nowrap',
+            'opacity-0 transition-opacity duration-150 group-focus-within/tip:opacity-100 group-hover/tip:opacity-100',
+          )}
+        >
+          {label}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** A ring that fills with how far through the current stretch we are. */
+function ProgressRing({ value }: { value: number }) {
+  const r = 15;
+  const c = 2 * Math.PI * r;
+  const v = Math.max(0, Math.min(1, value));
+  return (
+    <svg width="38" height="38" viewBox="0 0 38 38" className="-rotate-90" aria-hidden>
+      <circle cx="19" cy="19" r={r} fill="none" strokeWidth="3" className="stroke-ink/10" />
+      <circle
+        cx="19"
+        cy="19"
+        r={r}
+        fill="none"
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeDasharray={c}
+        strokeDashoffset={c * (1 - v)}
+        className="stroke-accent"
+      />
+    </svg>
+  );
+}
+
+/** The pane folded down: compact time, progress, next and two shortcuts. */
+function NowRail({
+  now,
+  calendars,
+  onExpand,
+}: {
+  now: number;
+  calendars: Calendar[];
+  onExpand(): void;
+}) {
+  const openDetails = useCalendar((s) => s.openDetails);
+  const { current, next, upcoming, progress } = useNowState(now);
+  const t = splitTime(now);
+  const iconBtn =
+    'text-ink-muted glass-hover hover:text-ink flex h-9 w-9 items-center justify-center rounded-full outline-none focus-visible:text-ink';
+  return (
+    <div className="flex min-h-0 flex-1 flex-col items-center gap-4 pt-1">
+      <div className="text-ink flex flex-col items-center leading-none tabular-nums">
+        <span className="text-[19px] font-light tracking-tight">{t.main}</span>
+        {t.period && <span className="text-ink-muted mt-0.5 text-[10px]">{t.period}</span>}
+      </div>
+      {(current || next) && (
+        <RailTip
+          label={
+            current
+              ? `In ${current.title || '(untitled)'} until ${timeLabel(current.endMs)}`
+              : `Free for ${durationLabel(next!.startMs - now)}`
+          }
+        >
+          <div tabIndex={0} className="rounded-full outline-none">
+            <ProgressRing value={progress} />
+          </div>
+        </RailTip>
+      )}
+      {next && (
+        <RailTip label={`Next: ${next.title || '(untitled)'} · in ${durationLabel(next.startMs - now)}`}>
+          <button
+            onClick={() => openDetails(next)}
+            data-agenda-nav="left"
+            aria-label={`Next: ${next.title || '(untitled)'}`}
+            className="glass-card flex w-12 flex-col items-center gap-1 rounded-2xl py-2 outline-none focus-visible:ring-accent focus-visible:ring-2"
+          >
+            <span className="h-2.5 w-2.5 rounded-full" style={{ background: eventColor(next, calendars) }} />
+            <span className="text-ink text-[10.5px] font-medium tabular-nums">
+              {splitTime(next.startMs).main}
+            </span>
+          </button>
+        </RailTip>
+      )}
+      <div className="bg-ink/10 h-px w-8" />
+      <RailTip label={upcoming.length > 1 ? `Rest of today · ${upcoming.length - 1}` : 'Rest of today'}>
+        <button onClick={onExpand} aria-label="Rest of today" className={iconBtn}>
+          <ListTree size={16} />
+        </button>
+      </RailTip>
+      <RailTip label="Free slots">
+        <button onClick={onExpand} aria-label="Free slots" className={iconBtn}>
+          <Clock size={16} />
+        </button>
+      </RailTip>
+    </div>
+  );
+}
+
+function NowColumn({ now, calendars }: { now: number; calendars: Calendar[] }) {
+  const openDetails = useCalendar((s) => s.openDetails);
+  const rightPane = useCalendar((s) => s.rightPane);
+  const { today, tomorrow, events, todays, tomorrows, current, upcoming, next, progress } =
+    useNowState(now);
+
   const slotSel = rightPane.kind === 'form' ? rightPane.slot : undefined;
 
   return (
-    <aside className="flex w-[272px] shrink-0 flex-col overflow-x-hidden overflow-y-auto px-2 pb-2">
+    <div className="flex min-h-0 w-[320px] flex-1 flex-col overflow-x-hidden overflow-y-auto px-6 pb-3">
       <BigClock now={now} />
       <p className="text-ink-muted mt-3 text-[14px]">
         {current ? (
@@ -233,7 +404,7 @@ function NowColumn({ now, calendars }: { now: number; calendars: Calendar[] }) {
         )}
       </p>
       {(current || next) && (
-        <div className="bg-sunken mt-3 h-1.5 overflow-hidden rounded-full">
+        <div className="bg-ink/10 mt-3 h-1.5 overflow-hidden rounded-full">
           <div
             className="bg-ink-muted h-full rounded-full"
             style={{
@@ -247,7 +418,7 @@ function NowColumn({ now, calendars }: { now: number; calendars: Calendar[] }) {
         <button
           onClick={() => openDetails(next)}
           data-agenda-nav="left"
-          className="bg-surface border-hairline hover:border-ink-faint/50 focus-visible:bg-accent-soft mt-7 rounded-2xl border p-4 text-left outline-none"
+          className="glass-card focus-visible:ring-accent mt-7 rounded-2xl p-4 text-left outline-none focus-visible:ring-2"
         >
           <Eyebrow>Next · in {durationLabel(next.startMs - now)}</Eyebrow>
           <div className="mt-2 flex items-start gap-3">
@@ -276,7 +447,7 @@ function NowColumn({ now, calendars }: { now: number; calendars: Calendar[] }) {
                 key={e.id}
                 onClick={() => openDetails(e)}
                 data-agenda-nav="left"
-                className="hover:bg-surface -mx-2 flex items-center gap-3 rounded-lg px-2 py-1 text-left text-[13px] outline-none focus-visible:bg-accent-soft"
+                className="glass-hover -mx-2 flex items-center gap-3 rounded-lg px-2 py-1 text-left text-[13px] outline-none focus-visible:bg-accent-soft"
               >
                 <span className="text-ink-faint w-16 shrink-0 text-[11.5px] tabular-nums">
                   {timeLabel(e.startMs)}
@@ -333,7 +504,7 @@ function NowColumn({ now, calendars }: { now: number; calendars: Calendar[] }) {
           </div>
         </div>
       )}
-    </aside>
+    </div>
   );
 }
 
@@ -494,7 +665,7 @@ function AgendaList({ now, calendars }: { now: number; calendars: Calendar[] }) 
     <section
       ref={listRef}
       data-agenda-list
-      className="border-hairline min-w-0 flex-1 overflow-x-hidden overflow-y-auto border-l pr-2 pb-10 pl-5"
+      className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto pr-2 pb-10 pl-3"
     >
       {days.map((day) => {
         const isToday = day === today;
@@ -625,8 +796,8 @@ export function AgendaView() {
   const calendars = useCalendar((s) => s.calendars);
   const now = useNow();
   return (
-    <div className="flex min-h-0 flex-1 gap-8 px-5 pt-2">
-      <NowColumn now={now} calendars={calendars} />
+    <div className="flex min-h-0 flex-1 px-5 pt-2">
+      {/* The now column lives in the glass AgendaPane (CalendarView). */}
       <AgendaList now={now} calendars={calendars} />
     </div>
   );
