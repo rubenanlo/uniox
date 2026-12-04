@@ -52,7 +52,8 @@ export class QuickReplyWindow {
   /** Settings → Appearance → Island style. Frosted puts macOS's blur behind the page's panels. */
   private island: IslandStyle = 'glass';
   private display: IslandDisplay = 'pointer';
-  private readonly backdrops = new GlassBackdrops();
+  /** Apple's default glass (regular, untinted), like `.glassEffect()`. */
+  private readonly backdrops = new GlassBackdrops({ regular: true });
 
   constructor(
     private readonly opts: {

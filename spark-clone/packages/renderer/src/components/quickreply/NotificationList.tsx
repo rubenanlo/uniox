@@ -251,7 +251,7 @@ export function NotificationList({
     <div
       role="dialog"
       aria-label="Notifications"
-      className="qr-glass qr-enter absolute left-1/2 top-[14vh] w-[820px] max-w-[calc(100vw-32px)] -translate-x-1/2 rounded-[20px] pb-2.5 pt-1.5"
+      className="qr-glass qr-list qr-enter absolute left-1/2 top-[14vh] w-[820px] max-w-[calc(100vw-32px)] -translate-x-1/2 rounded-[20px] pb-2.5 pt-1.5"
       onMouseDown={(e) => e.stopPropagation()}
     >
       <div className="qr-tint" />
@@ -383,11 +383,11 @@ export function NotificationList({
                   onMouseMove={() => setCursor(i)}
                   onClick={() => onOpen(item)}
                   className={cn(
-                    'relative flex h-[42px] w-full items-center px-[22px] text-left text-[14px]',
+                    'qr-row relative flex h-[42px] w-full items-center px-[22px] text-left text-[14px]',
                     on && 'bg-ink/[0.045]',
                   )}
                 >
-                  {on && <span className="bg-accent absolute bottom-[12px] left-2 top-[12px] w-[3px] rounded-full" />}
+                  {on && <span className="qr-selbar bg-accent absolute bottom-[12px] left-2 top-[12px] w-[3px] rounded-full" />}
                   <span className="flex w-[170px] shrink-0 items-center gap-2 pr-4">
                     {multi && item.accountId && (
                       <span className="h-[7px] w-[7px] shrink-0 rounded-full" style={{ background: colorOf(item.accountId) }} />
