@@ -1,45 +1,47 @@
-import { ExternalLink, Pencil, Trash2, X } from 'lucide-react';
-import type { ReactNode } from 'react';
-import type { CalendarEvent } from '@app/shared';
-import { timeLabel } from '../../lib/calendarMonth';
-import { canEditEvent } from '../../lib/eventEdit';
-import { descriptionToHtml } from '../../lib/richText';
-import { ruleLabel } from '../../lib/rrule';
-import { cn } from '../../lib/utils';
-import { useAccounts } from '../../state/queries';
-import { useCalendar } from '../../state/calendar';
-import { AgendaDetailsPanel, AgendaShortcutsPanel } from './AgendaPane';
-import { DeleteEventButton } from './DeleteEventButton';
-import { EventForm } from './EventForm';
-import { PaneSlide } from './PaneSlide';
+import { ExternalLink, Pencil, Trash2, X } from "lucide-react";
+import type { ReactNode } from "react";
+import type { CalendarEvent } from "@app/shared";
+import { timeLabel } from "../../lib/calendarMonth";
+import { canEditEvent } from "../../lib/eventEdit";
+import { descriptionToHtml } from "../../lib/richText";
+import { ruleLabel } from "../../lib/rrule";
+import { cn } from "../../lib/utils";
+import { useAccounts } from "../../state/queries";
+import { useCalendar } from "../../state/calendar";
+import { AgendaDetailsPanel, AgendaShortcutsPanel } from "./AgendaPane";
+import { DeleteEventButton } from "./DeleteEventButton";
+import { EventForm } from "./EventForm";
+import { PaneSlide } from "./PaneSlide";
 
 const SHORTCUTS: [string, string][] = [
-  ['Go to today', 'T'],
-  ['New event', 'C'],
-  ['Search events', '⌘ F'],
-  ['Month / Week / Day / Agenda', 'M W D A'],
-  ['Move around', '← → ↑ ↓'],
-  ['Earlier / later days', 'Swipe'],
-  ['Go to date', '⌘ ⇧ G'],
-  ['Create on focused day', '↩'],
-  ['Pick event account', '⌥ ↓'],
-  ['Show mail sidebar', '/'],
-  ['Show calendars', 'P'],
-  ['Toggle sidebar', '⌘ \\'],
-  ['Toggle this panel', '⌘ /'],
-  ['Back to mail', 'Esc'],
+  ["Go to today", "T"],
+  ["New event", "C"],
+  ["Search events", "⌘ F"],
+  ["Month / Week / Day / Agenda", "M W D A"],
+  ["Move around", "← → ↑ ↓"],
+  ["Earlier / later days", "Swipe"],
+  ["Go to date", "⌘ ⇧ G"],
+  ["Create on focused day", "↩"],
+  ["Pick event account", "⌥ ↓"],
+  ["Fold left pane", "/"],
+  ["Show calendars", "P"],
+  ["Toggle sidebar", "⌘ \\"],
+  ["Toggle this panel", "⌘ /"],
+  ["Back to mail", "Esc"],
 ];
 
 function ShortcutsPanel() {
   return (
     <div className="px-4 py-4">
-      <h2 className="text-ink mb-3 text-[13.5px] font-bold">Useful shortcuts</h2>
+      <h2 className="text-ink mb-3 text-[13.5px] font-bold">
+        Useful shortcuts
+      </h2>
       <ul className="flex flex-col gap-2.5">
         {SHORTCUTS.map(([label, keys]) => (
           <li key={label} className="flex items-center justify-between gap-2">
             <span className="text-ink-muted text-[12.5px]">{label}</span>
             <span className="flex gap-1">
-              {keys.split(' ').map((k, i) => (
+              {keys.split(" ").map((k, i) => (
                 <kbd
                   key={i}
                   className="border-hairline bg-sunken text-ink-muted rounded border px-1.5 py-0.5 text-[10.5px]"
@@ -57,9 +59,9 @@ function ShortcutsPanel() {
 
 function whenLabel(e: CalendarEvent): string {
   const day = new Date(e.startMs).toLocaleDateString(undefined, {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
+    weekday: "long",
+    month: "long",
+    day: "numeric",
   });
   if (e.allDay) return `${day} · All day`;
   return `${day} · ${timeLabel(e.startMs)} – ${timeLabel(e.endMs)}`;
@@ -83,13 +85,15 @@ function DetailsPanel({ event }: { event: CalendarEvent }) {
   const calendars = useCalendar((s) => s.calendars);
   const { accounts } = useAccounts();
   const cal = calendars.find((c) => c.id === event.calendarId);
-  const account = accounts.find((a) => a.id === (event.accountId ?? cal?.accountId));
+  const account = accounts.find(
+    (a) => a.id === (event.accountId ?? cal?.accountId),
+  );
   const editable = canEditEvent(event, calendars);
 
   const openEdit = () => editEvent(event);
   // Any property of an editable event jumps straight into the form.
   const prop = editable
-    ? { onClick: openEdit, className: 'cursor-pointer', title: 'Click to edit' }
+    ? { onClick: openEdit, className: "cursor-pointer", title: "Click to edit" }
     : {};
 
   return (
@@ -97,14 +101,19 @@ function DetailsPanel({ event }: { event: CalendarEvent }) {
       <div className="flex items-start gap-2">
         <span
           className="mt-1 h-3 w-3 shrink-0 rounded"
-          style={{ backgroundColor: event.color ?? cal?.color ?? 'var(--color-accent)' }}
+          style={{
+            backgroundColor: event.color ?? cal?.color ?? "var(--color-accent)",
+          }}
         />
         <h2
           {...prop}
-          className={cn('text-ink flex-1 text-[14.5px] leading-snug font-bold', prop.className)}
+          className={cn(
+            "text-ink flex-1 text-[14.5px] leading-snug font-bold",
+            prop.className,
+          )}
         >
-          {event.eventType === 'outOfOffice' && '⊗ '}
-          {event.title || '(untitled)'}
+          {event.eventType === "outOfOffice" && "⊗ "}
+          {event.title || "(untitled)"}
         </h2>
         <button
           onClick={closePane}
@@ -114,17 +123,22 @@ function DetailsPanel({ event }: { event: CalendarEvent }) {
           <X size={14} />
         </button>
       </div>
-      <p {...prop} className={cn('text-ink-muted text-[12.5px]', prop.className)}>
+      <p
+        {...prop}
+        className={cn("text-ink-muted text-[12.5px]", prop.className)}
+      >
         {whenLabel(event)}
       </p>
       <p className="text-ink-faint text-[12px]">{ruleLabel(event.rrule)}</p>
       <Field label="Account">
-        {cal ? cal.name : event.source === 'notion' ? 'Notion' : 'Calendar'}
+        {cal ? cal.name : event.source === "notion" ? "Notion" : "Calendar"}
         {account && ` · ${account.email}`}
       </Field>
       {editable && (
         <div {...prop}>
-          <Field label="Show as">{event.transparency === 'transparent' ? 'Free' : 'Busy'}</Field>
+          <Field label="Show as">
+            {event.transparency === "transparent" ? "Free" : "Busy"}
+          </Field>
         </div>
       )}
       {event.location && (
@@ -149,14 +163,16 @@ function DetailsPanel({ event }: { event: CalendarEvent }) {
           <Field label="Description">
             <div
               // Sanitized by descriptionToHtml (same DOMPurify layer as mail).
-              dangerouslySetInnerHTML={{ __html: descriptionToHtml(event.description) }}
+              dangerouslySetInnerHTML={{
+                __html: descriptionToHtml(event.description),
+              }}
               onClick={(e) => {
                 // Links open externally; don't fall through to the edit-on-click wrapper.
-                const a = (e.target as HTMLElement).closest('a');
+                const a = (e.target as HTMLElement).closest("a");
                 if (a) {
                   e.preventDefault();
                   e.stopPropagation();
-                  window.open(a.href, '_blank');
+                  window.open(a.href, "_blank");
                 }
               }}
               className="[&_a]:text-accent break-words whitespace-pre-wrap [&_a]:underline"
@@ -192,7 +208,9 @@ function DetailsPanel({ event }: { event: CalendarEvent }) {
         </div>
       )}
       {event.rrule && editable && (
-        <p className="text-ink-faint text-[11px]">Edits apply to the whole series.</p>
+        <p className="text-ink-faint text-[11px]">
+          Edits apply to the whole series.
+        </p>
       )}
     </div>
   );
@@ -201,25 +219,29 @@ function DetailsPanel({ event }: { event: CalendarEvent }) {
 export function RightPane() {
   const rightPane = useCalendar((s) => s.rightPane);
   const open = useCalendar((s) => s.rightPaneOpen);
-  const agenda = useCalendar((s) => s.view === 'agenda');
+  const agenda = useCalendar((s) => s.view === "agenda");
   return (
     <PaneSlide open={open} side="right" width={agenda ? 340 : 300}>
       <aside
         aria-label="Calendar side panel"
         className="border-hairline h-full w-full overflow-y-auto border-l"
       >
-        {rightPane.kind === 'shortcuts' && (agenda ? <AgendaShortcutsPanel /> : <ShortcutsPanel />)}
-        {rightPane.kind === 'details' &&
+        {rightPane.kind === "shortcuts" &&
+          (agenda ? <AgendaShortcutsPanel /> : <ShortcutsPanel />)}
+        {rightPane.kind === "details" &&
           (agenda ? (
-            <AgendaDetailsPanel key={rightPane.event.id} event={rightPane.event} />
+            <AgendaDetailsPanel
+              key={rightPane.event.id}
+              event={rightPane.event}
+            />
           ) : (
             <DetailsPanel event={rightPane.event} />
           ))}
-        {rightPane.kind === 'form' && (
+        {rightPane.kind === "form" && (
           <EventForm
-            key={`${rightPane.draft.id ?? 'new'}:${rightPane.draft.startMs}`}
+            key={`${rightPane.draft.id ?? "new"}:${rightPane.draft.startMs}`}
             draft={rightPane.draft}
-            variant={agenda ? 'agenda' : 'default'}
+            variant={agenda ? "agenda" : "default"}
             slot={rightPane.slot}
           />
         )}

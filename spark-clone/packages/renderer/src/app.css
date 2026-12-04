@@ -1,4 +1,4 @@
-@import 'tailwindcss';
+@import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -22,8 +22,10 @@
   /* Spark's priority amber; darker in light mode so it reads on white. */
   --color-priority: #c47b0a;
   --font-sans:
-    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
+    Arial, sans-serif;
+  --font-mono:
+    ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 .dark {
@@ -48,7 +50,7 @@
    mode and one for light. useTheme sets data-palette on <html> to the active
    one, so these beat the plain .dark / @theme values. A custom accent is an
    inline var on <html> and still wins over the palette accent. */
-:root[data-palette='midnight'] {
+:root[data-palette="midnight"] {
   --color-app: #0b1020;
   --color-surface: #121a2e;
   --color-paper: #152037;
@@ -65,7 +67,7 @@
   --color-violet: oklch(0.7 0.15 275);
   --color-priority: #f5b84a;
 }
-:root[data-palette='ember'] {
+:root[data-palette="ember"] {
   --color-app: #17130f;
   --color-surface: #211b16;
   --color-paper: #271f19;
@@ -82,7 +84,7 @@
   --color-violet: oklch(0.67 0.17 28);
   --color-priority: #f2c14e;
 }
-:root[data-palette='aubergine'] {
+:root[data-palette="aubergine"] {
   --color-app: #16101b;
   --color-surface: #201727;
   --color-paper: #251c2e;
@@ -99,7 +101,7 @@
   --color-violet: oklch(0.66 0.17 290);
   --color-priority: #f0b65a;
 }
-:root[data-palette='linen'] {
+:root[data-palette="linen"] {
   --color-app: #f3eee5;
   --color-surface: #fffcf7;
   --color-paper: #fbf6ed;
@@ -116,7 +118,7 @@
   --color-violet: oklch(0.53 0.15 22);
   --color-priority: #b06f08;
 }
-:root[data-palette='glacier'] {
+:root[data-palette="glacier"] {
   --color-app: #edf1f7;
   --color-surface: #ffffff;
   --color-paper: #f8fafd;
@@ -133,7 +135,7 @@
   --color-violet: oklch(0.55 0.2 298);
   --color-priority: #c47b0a;
 }
-:root[data-palette='sage'] {
+:root[data-palette="sage"] {
   --color-app: #edf0ea;
   --color-surface: #fbfcf9;
   --color-paper: #f5f7f1;
@@ -220,7 +222,12 @@
 
 /* Gradient ink for the Home greeting: aqua → azure → violet, per theme. */
 .text-gradient {
-  background-image: linear-gradient(90deg, var(--color-aqua), var(--color-azure) 55%, var(--color-violet));
+  background-image: linear-gradient(
+    90deg,
+    var(--color-aqua),
+    var(--color-azure) 55%,
+    var(--color-violet)
+  );
   background-clip: text;
   color: transparent;
 }
@@ -253,8 +260,8 @@ body {
    subtract from earlier drag ones. */
 .no-drag,
 [data-composer],
-[role='dialog'],
-[role='alertdialog'] {
+[role="dialog"],
+[role="alertdialog"] {
   -webkit-app-region: no-drag;
 }
 
@@ -345,7 +352,7 @@ body {
   position: relative;
 }
 .kb-target::before {
-  content: '';
+  content: "";
   position: absolute;
   left: 0;
   top: 4px;
@@ -489,10 +496,18 @@ body {
 }
 /* The chat's ⌘. menu floats over the messages: frosted, but dense enough to read. */
 .ai-glass.chat-menu {
-  background: linear-gradient(160deg, rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.9));
+  background: linear-gradient(
+    160deg,
+    rgb(255 255 255 / 0.95),
+    rgb(255 255 255 / 0.9)
+  );
 }
 .dark .ai-glass.chat-menu {
-  background: linear-gradient(160deg, rgb(52 52 60 / 0.96), rgb(32 32 38 / 0.94));
+  background: linear-gradient(
+    160deg,
+    rgb(52 52 60 / 0.96),
+    rgb(32 32 38 / 0.94)
+  );
 }
 /* Find a time: the app's own background colour at 80%, keeping the blur and rim. */
 .ai-glass.chat-menu.find-time,
@@ -600,13 +615,17 @@ body {
 .sb-pill:hover {
   color: var(--color-ink);
 }
-.sb-pill[aria-selected='true'],
-.sb-pill[aria-pressed='true'] {
-  border-color: color-mix(in oklab, var(--color-violet) 55%, var(--color-hairline));
+.sb-pill[aria-selected="true"],
+.sb-pill[aria-pressed="true"] {
+  border-color: color-mix(
+    in oklab,
+    var(--color-violet) 55%,
+    var(--color-hairline)
+  );
   background: color-mix(in oklab, var(--color-violet) 9%, var(--color-surface));
   color: var(--color-ink);
 }
-.sb-view[aria-current='true'] {
+.sb-view[aria-current="true"] {
   background: color-mix(in oklab, var(--color-violet) 13%, var(--color-paper));
   color: var(--color-ink);
 }
@@ -629,60 +648,60 @@ body {
   background: color-mix(in oklab, var(--t) 22%, var(--color-surface));
   color: color-mix(in oklab, var(--t) 62%, white);
 }
-.sb-chip[data-tone='green'] {
+.sb-chip[data-tone="green"] {
   --t: oklch(0.62 0.13 155);
 }
-.sb-chip[data-tone='teal'] {
+.sb-chip[data-tone="teal"] {
   --t: oklch(0.62 0.1 195);
 }
-.sb-chip[data-tone='blue'] {
+.sb-chip[data-tone="blue"] {
   --t: oklch(0.6 0.13 250);
 }
-.sb-chip[data-tone='lavender'] {
+.sb-chip[data-tone="lavender"] {
   --t: oklch(0.58 0.16 292);
 }
-.sb-chip[data-tone='peach'] {
+.sb-chip[data-tone="peach"] {
   --t: oklch(0.66 0.13 55);
 }
-.sb-chip[data-tone='amber'] {
+.sb-chip[data-tone="amber"] {
   --t: oklch(0.7 0.13 80);
 }
-.sb-chip[data-tone='rose'] {
+.sb-chip[data-tone="rose"] {
   --t: oklch(0.6 0.15 22);
 }
-.sb-chip[data-tone='neutral'] {
+.sb-chip[data-tone="neutral"] {
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--color-hairline);
   color: var(--color-ink-muted);
 }
-.sb-avatar[data-tone='green'] {
+.sb-avatar[data-tone="green"] {
   --t: oklch(0.62 0.13 155);
 }
-.sb-avatar[data-tone='teal'] {
+.sb-avatar[data-tone="teal"] {
   --t: oklch(0.62 0.1 195);
 }
-.sb-avatar[data-tone='blue'] {
+.sb-avatar[data-tone="blue"] {
   --t: oklch(0.6 0.13 250);
 }
-.sb-avatar[data-tone='lavender'] {
+.sb-avatar[data-tone="lavender"] {
   --t: oklch(0.58 0.16 292);
 }
-.sb-avatar[data-tone='peach'] {
+.sb-avatar[data-tone="peach"] {
   --t: oklch(0.66 0.13 55);
 }
-.sb-dot[data-tone='green'] {
+.sb-dot[data-tone="green"] {
   background: oklch(0.62 0.13 155);
 }
-.sb-dot[data-tone='teal'] {
+.sb-dot[data-tone="teal"] {
   background: oklch(0.62 0.1 195);
 }
-.sb-dot[data-tone='blue'] {
+.sb-dot[data-tone="blue"] {
   background: oklch(0.6 0.13 250);
 }
-.sb-dot[data-tone='lavender'] {
+.sb-dot[data-tone="lavender"] {
   background: oklch(0.58 0.16 292);
 }
-.sb-dot[data-tone='peach'] {
+.sb-dot[data-tone="peach"] {
   background: oklch(0.66 0.13 55);
 }
 .sb-avatar {
@@ -906,7 +925,7 @@ html.quick-reply body {
   opacity: 0;
   transition: opacity 180ms cubic-bezier(0.4, 0, 1, 1);
 }
-.qr-scrim[data-open='true'] {
+.qr-scrim[data-open="true"] {
   opacity: 1;
   transition: opacity 260ms cubic-bezier(0.25, 0.1, 0.25, 1);
 }
@@ -914,7 +933,7 @@ html.quick-reply body {
   transform: translateY(8px) scale(0.985);
   transition: transform 180ms cubic-bezier(0.4, 0, 1, 1);
 }
-.qr-scrim[data-open='true'] > .qr-stage {
+.qr-scrim[data-open="true"] > .qr-stage {
   transform: none;
   transition: transform 340ms cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -955,7 +974,7 @@ html.quick-reply body {
    window main keeps under every .qr-glass, see main/src/glass.ts). Only the
    panel's fill, rim and shadow change; what's inside stays as it is. The soft
    inner glow covers the thin edge that blur window leaves for the corners. */
-html[data-island='frosted'] .qr-scrim {
+html[data-island="frosted"] .qr-scrim {
   background: transparent;
 }
 /* Frosted: a light dim around the panels (holes cut under each panel, see
@@ -963,19 +982,23 @@ html[data-island='frosted'] .qr-scrim {
 .qr-dim {
   display: none;
 }
-html[data-island='frosted'] .qr-dim {
+html[data-island="frosted"] .qr-dim {
   display: block;
   background: rgb(14 14 24 / 0.12);
 }
-html.dark[data-island='frosted'] .qr-dim {
+html.dark[data-island="frosted"] .qr-dim {
   background: rgb(0 0 0 / 0.22);
 }
 /* Settings → Transparency behind: a layer of the theme's surface over the
    glass, none at Clear and 90% at Frosted (--glass-frost, set on each open). */
-html[data-island='frosted'] {
-  --glass-frost-color: color-mix(in srgb, var(--color-surface) var(--glass-frost, 0%), transparent);
+html[data-island="frosted"] {
+  --glass-frost-color: color-mix(
+    in srgb,
+    var(--color-surface) var(--glass-frost, 0%),
+    transparent
+  );
 }
-html[data-island='frosted'] .qr-glass {
+html[data-island="frosted"] .qr-glass {
   background:
     linear-gradient(var(--glass-frost-color), var(--glass-frost-color)),
     linear-gradient(160deg, rgb(255 255 255 / 0.26), rgb(255 255 255 / 0.08));
@@ -988,7 +1011,7 @@ html[data-island='frosted'] .qr-glass {
   --color-ink-muted: rgb(23 20 42 / 0.72);
   --color-ink-faint: rgb(23 20 42 / 0.55);
 }
-html.dark[data-island='frosted'] .qr-glass {
+html.dark[data-island="frosted"] .qr-glass {
   background:
     linear-gradient(var(--glass-frost-color), var(--glass-frost-color)),
     linear-gradient(160deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.02));
@@ -1003,21 +1026,21 @@ html.dark[data-island='frosted'] .qr-glass {
 /* A fainter version of the theme haze: the AI windows pick up colour from
    the app behind their CSS blur; macOS's blur here is neutral, so this adds
    that soft violet/azure cast back. */
-html[data-island='frosted'] .qr-tint::before {
+html[data-island="frosted"] .qr-tint::before {
   opacity: 0.55;
 }
-html.dark[data-island='frosted'] .qr-tint::before {
+html.dark[data-island="frosted"] .qr-tint::before {
   opacity: 0.4;
 }
 /* Real Liquid Glass (macOS 26+): macOS draws the glass, its edge and its
    Clear/Tinted look, so the panel adds no fill, rim, glow or haze of its own. */
-html[data-glass='liquid'] .qr-glass,
-html.dark[data-glass='liquid'] .qr-glass {
+html[data-glass="liquid"] .qr-glass,
+html.dark[data-glass="liquid"] .qr-glass {
   background: var(--glass-frost-color);
   border-color: transparent;
   box-shadow: 0 24px 60px -28px rgb(0 0 0 / 0.28);
 }
-html[data-glass='liquid'] .qr-tint {
+html[data-glass="liquid"] .qr-tint {
   display: none;
 }
 /* ⌥⌘N list, Control Center style (2026-12-02): one thick sheet of glass
@@ -1025,19 +1048,21 @@ html[data-glass='liquid'] .qr-tint {
    selected email as a bright capsule inside it instead of a flat band. The
    capsule is CSS, not a second glass view: glass on glass reads muddy and a
    native view would trail behind ↑/↓. */
-html[data-island='frosted'] .qr-list {
+html[data-island="frosted"] .qr-list {
   border-radius: 32px;
   padding-top: 10px;
   padding-bottom: 14px;
 }
-html[data-island='frosted'] .qr-list .qr-row {
+html[data-island="frosted"] .qr-list .qr-row {
   margin-inline: 10px;
   width: calc(100% - 20px);
   padding-inline: 12px;
   border-radius: 999px;
-  transition: background-color 120ms ease-out, box-shadow 120ms ease-out;
+  transition:
+    background-color 120ms ease-out,
+    box-shadow 120ms ease-out;
 }
-html[data-island='frosted'] .qr-list .qr-row[data-active='true'] {
+html[data-island="frosted"] .qr-list .qr-row[data-active="true"] {
   background: rgb(255 255 255 / 0.5);
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.85),
@@ -1045,7 +1070,7 @@ html[data-island='frosted'] .qr-list .qr-row[data-active='true'] {
     0 0 0 0.5px rgb(255 255 255 / 0.6),
     0 6px 18px -10px rgb(0 0 0 / 0.25);
 }
-html.dark[data-island='frosted'] .qr-list .qr-row[data-active='true'] {
+html.dark[data-island="frosted"] .qr-list .qr-row[data-active="true"] {
   background: rgb(255 255 255 / 0.13);
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.28),
@@ -1053,11 +1078,11 @@ html.dark[data-island='frosted'] .qr-list .qr-row[data-active='true'] {
     0 0 0 0.5px rgb(255 255 255 / 0.16),
     0 6px 18px -10px rgb(0 0 0 / 0.5);
 }
-html[data-island='frosted'] .qr-list .qr-selbar {
+html[data-island="frosted"] .qr-list .qr-selbar {
   display: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  html[data-island='frosted'] .qr-list .qr-row {
+  html[data-island="frosted"] .qr-list .qr-row {
     transition: none;
   }
 }
@@ -1070,13 +1095,25 @@ html[data-island='frosted'] .qr-list .qr-selbar {
   overflow: hidden;
 }
 .qr-tint::before {
-  content: '';
+  content: "";
   position: absolute;
   inset: -20%;
   background:
-    radial-gradient(40% 50% at 12% 8%, color-mix(in oklch, var(--color-violet) 22%, transparent), transparent 70%),
-    radial-gradient(45% 55% at 95% 100%, color-mix(in oklch, var(--color-azure) 20%, transparent), transparent 70%),
-    radial-gradient(30% 40% at 85% 5%, color-mix(in oklch, var(--color-aqua) 14%, transparent), transparent 70%);
+    radial-gradient(
+      40% 50% at 12% 8%,
+      color-mix(in oklch, var(--color-violet) 22%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      45% 55% at 95% 100%,
+      color-mix(in oklch, var(--color-azure) 20%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      30% 40% at 85% 5%,
+      color-mix(in oklch, var(--color-aqua) 14%, transparent),
+      transparent 70%
+    );
 }
 .dark .qr-tint::before {
   opacity: 0.75;
@@ -1085,7 +1122,12 @@ html[data-island='frosted'] .qr-list .qr-selbar {
   animation: qr-rise 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 .qr-ai {
-  background: linear-gradient(135deg, var(--color-aqua), var(--color-azure) 55%, var(--color-violet));
+  background: linear-gradient(
+    135deg,
+    var(--color-aqua),
+    var(--color-azure) 55%,
+    var(--color-violet)
+  );
   color: white;
 }
 .qr-field {
@@ -1100,7 +1142,12 @@ html[data-island='frosted'] .qr-list .qr-selbar {
 }
 /* The ⌥⌘N list's active tab: the daylight gradient as a 2px underline. */
 .qr-underline {
-  background: linear-gradient(90deg, var(--color-aqua), var(--color-azure), var(--color-violet));
+  background: linear-gradient(
+    90deg,
+    var(--color-aqua),
+    var(--color-azure),
+    var(--color-violet)
+  );
 }
 /* The fade over a folded rendered email. */
 .qr-fold {
@@ -1142,7 +1189,8 @@ html[data-island='frosted'] .qr-list .qr-selbar {
 }
 .qr-drop {
   border-color: color-mix(in oklch, var(--color-accent) 55%, transparent);
-  box-shadow: 0 0 0 4px color-mix(in oklch, var(--color-accent) 14%, transparent);
+  box-shadow: 0 0 0 4px
+    color-mix(in oklch, var(--color-accent) 14%, transparent);
 }
 .qr-rail-btn {
   display: grid;
@@ -1153,64 +1201,64 @@ html[data-island='frosted'] .qr-list .qr-selbar {
   color: var(--color-ink);
 }
 .qr-rail-btn:hover,
-.qr-rail-btn[data-on='true'] {
+.qr-rail-btn[data-on="true"] {
   background: color-mix(in oklch, var(--color-accent) 16%, transparent);
   color: var(--color-accent);
 }
 /* Liquid glass island: the inner surfaces (email bubbles, attachment and time
    cards, the reply field) are panes of the same glass, a faint white film (the
    email bubbles have no rim), instead of near-opaque white tiles on the clear panel. */
-html[data-island='frosted'] .qr-bubble-in {
+html[data-island="frosted"] .qr-bubble-in {
   background: rgb(255 255 255 / 0.2);
 }
-html.dark[data-island='frosted'] .qr-bubble-in {
+html.dark[data-island="frosted"] .qr-bubble-in {
   background: rgb(255 255 255 / 0.06);
 }
-html[data-island='frosted'] .qr-field {
+html[data-island="frosted"] .qr-field {
   background: rgb(255 255 255 / 0.16);
   border-color: rgb(255 255 255 / 0.5);
 }
-html.dark[data-island='frosted'] .qr-field {
+html.dark[data-island="frosted"] .qr-field {
   background: rgb(255 255 255 / 0.05);
   border-color: rgb(255 255 255 / 0.12);
 }
-html[data-island='frosted'] .qr-card {
+html[data-island="frosted"] .qr-card {
   background: rgb(255 255 255 / 0.22);
   border-color: rgb(255 255 255 / 0.55);
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.45),
     0 6px 16px -10px rgb(20 30 70 / 0.22);
 }
-html.dark[data-island='frosted'] .qr-card {
+html.dark[data-island="frosted"] .qr-card {
   background: rgb(255 255 255 / 0.07);
   border-color: rgb(255 255 255 / 0.12);
   box-shadow: 0 6px 18px -10px rgb(0 0 0 / 0.5);
 }
-html[data-island='frosted'] .qr-card.picked {
+html[data-island="frosted"] .qr-card.picked {
   border-color: color-mix(in oklch, var(--color-accent) 55%, transparent);
 }
 /* The account picker in the ⌥⌘N header. */
 .qr-menu {
   background: var(--color-surface);
 }
-html[data-island='frosted'] .qr-menu {
+html[data-island="frosted"] .qr-menu {
   background: rgb(255 255 255 / 0.55);
   border-color: rgb(255 255 255 / 0.6);
   backdrop-filter: blur(24px) saturate(1.6);
 }
-html.dark[data-island='frosted'] .qr-menu {
+html.dark[data-island="frosted"] .qr-menu {
   background: rgb(40 40 46 / 0.6);
   border-color: rgb(255 255 255 / 0.14);
 }
 /* Keyboard hints sit on the glass as clear chips instead of white keys. */
-html[data-island='frosted'] .keycap {
+html[data-island="frosted"] .keycap {
   background: rgb(255 255 255 / 0.14);
   border-color: rgb(255 255 255 / 0.45);
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.35),
     0 1px 0 rgb(0 0 0 / 0.06);
 }
-html.dark[data-island='frosted'] .keycap {
+html.dark[data-island="frosted"] .keycap {
   background: rgb(255 255 255 / 0.06);
   border-color: rgb(255 255 255 / 0.16);
   box-shadow:
@@ -1218,10 +1266,10 @@ html.dark[data-island='frosted'] .keycap {
     0 1px 0 rgb(0 0 0 / 0.25);
 }
 /* A folded email fades out over the glass instead of into a white band. */
-html[data-island='frosted'] .qr-fold {
+html[data-island="frosted"] .qr-fold {
   display: none;
 }
-html[data-island='frosted'] .qr-bubble-in:has(> .qr-fold) {
+html[data-island="frosted"] .qr-bubble-in:has(> .qr-fold) {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 64px), transparent);
 }
 /* The reply widget's conversation: its height eases to fit what's in it, so
@@ -1298,7 +1346,11 @@ html[data-island='frosted'] .qr-bubble-in:has(> .qr-fold) {
    Same fill, rim and shadow as html[data-island='frosted'] .qr-glass. */
 .ai-glass {
   isolation: isolate;
-  background: linear-gradient(160deg, rgb(255 255 255 / 0.26), rgb(255 255 255 / 0.08));
+  background: linear-gradient(
+    160deg,
+    rgb(255 255 255 / 0.26),
+    rgb(255 255 255 / 0.08)
+  );
   -webkit-backdrop-filter: blur(34px) saturate(1.7) brightness(1.04);
   backdrop-filter: blur(34px) saturate(1.7) brightness(1.04);
   border: 1px solid rgb(255 255 255 / 0.55);
@@ -1310,7 +1362,11 @@ html[data-island='frosted'] .qr-bubble-in:has(> .qr-fold) {
   --color-ink-faint: rgb(23 20 42 / 0.55);
 }
 .dark .ai-glass {
-  background: linear-gradient(160deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.02));
+  background: linear-gradient(
+    160deg,
+    rgb(255 255 255 / 0.1),
+    rgb(255 255 255 / 0.02)
+  );
   -webkit-backdrop-filter: blur(34px) saturate(1.6) brightness(0.82);
   backdrop-filter: blur(34px) saturate(1.6) brightness(0.82);
   border-color: rgb(255 255 255 / 0.2);
@@ -1329,10 +1385,20 @@ html[data-island='frosted'] .qr-bubble-in:has(> .qr-fold) {
 }
 /* One light sweep across a Home AI card as it unfolds (cardMotion.ts). */
 .ai-sheen {
-  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.45), transparent);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(255 255 255 / 0.45),
+    transparent
+  );
 }
 .dark .ai-sheen {
-  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.14), transparent);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(255 255 255 / 0.14),
+    transparent
+  );
 }
 .dark .ai-glass .qr-field,
 .dark .ai-glass .qr-bubble-in,
@@ -1367,7 +1433,7 @@ html[data-island='frosted'] .qr-bubble-in:has(> .qr-fold) {
 
 /* Assistant: today's events as a timeline card (components/orb/EventTimeline). */
 .tl-rail::before {
-  content: '';
+  content: "";
   position: absolute;
   left: 6px;
   top: 0;
@@ -1385,10 +1451,16 @@ html[data-island='frosted'] .qr-bubble-in:has(> .qr-fold) {
   bottom: calc(100% - 16px);
 }
 .tl-rail-gap::before {
-  background: repeating-linear-gradient(rgb(23 20 42 / 0.1) 0 3px, transparent 3px 7px);
+  background: repeating-linear-gradient(
+    rgb(23 20 42 / 0.1) 0 3px,
+    transparent 3px 7px
+  );
 }
 .dark .tl-rail-gap::before {
-  background: repeating-linear-gradient(rgb(255 255 255 / 0.14) 0 3px, transparent 3px 7px);
+  background: repeating-linear-gradient(
+    rgb(255 255 255 / 0.14) 0 3px,
+    transparent 3px 7px
+  );
 }
 .tl-dot {
   background: var(--c);
@@ -1411,11 +1483,19 @@ html[data-island='frosted'] .qr-bubble-in:has(> .qr-fold) {
 }
 .tl-busy {
   border-color: rgb(23 20 42 / 0.12);
-  background: repeating-linear-gradient(135deg, transparent 0 5px, rgb(23 20 42 / 0.04) 5px 10px);
+  background: repeating-linear-gradient(
+    135deg,
+    transparent 0 5px,
+    rgb(23 20 42 / 0.04) 5px 10px
+  );
 }
 .dark .tl-busy {
   border-color: rgb(255 255 255 / 0.14);
-  background: repeating-linear-gradient(135deg, transparent 0 5px, rgb(255 255 255 / 0.05) 5px 10px);
+  background: repeating-linear-gradient(
+    135deg,
+    transparent 0 5px,
+    rgb(255 255 255 / 0.05) 5px 10px
+  );
 }
 .tl-allday {
   background: color-mix(in oklch, var(--c) 16%, transparent);
@@ -1456,4 +1536,70 @@ html[data-island='frosted'] .qr-bubble-in:has(> .qr-fold) {
 }
 .dark .tl-ghost:hover {
   background: rgb(255 255 255 / 0.12);
+}
+
+/* Liquid-glass side panes (mockup A2): the mail rail and the calendar's left
+   pane sit flush with the window's left, top and bottom edges, so macOS clips
+   them to the window's own corners; only the right edge floats over the
+   content, with a thin light rim and a soft shadow. CSS glass: the native
+   NSGlassEffectView can't refract the app's own web content. */
+.glass-pane {
+  background: color-mix(in oklab, var(--color-surface) 50%, transparent);
+  -webkit-backdrop-filter: blur(30px) saturate(180%);
+  backdrop-filter: blur(30px) saturate(180%);
+  border-right: 1px solid rgb(255 255 255 / 0.85);
+  box-shadow:
+    inset -1px 0 0 rgb(30 40 80 / 0.06),
+    10px 0 30px rgb(30 40 80 / 0.1);
+}
+.dark .glass-pane {
+  background: rgb(255 255 255 / 0.055);
+  border-right-color: rgb(255 255 255 / 0.15);
+  box-shadow:
+    inset -1px 0 0 rgb(255 255 255 / 0.05),
+    10px 0 30px rgb(0 0 0 / 0.3);
+}
+/* The selected row: a bright glass capsule. */
+.glass-pill {
+  background: rgb(255 255 255 / 0.92);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 1),
+    0 1px 4px rgb(30 40 80 / 0.14);
+}
+.dark .glass-pill {
+  background: rgb(255 255 255 / 0.17);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    0 2px 8px rgb(0 0 0 / 0.22);
+}
+.glass-hover:hover,
+.glass-hover:focus-visible {
+  background: rgb(30 40 80 / 0.06);
+}
+.dark .glass-hover:hover,
+.dark .glass-hover:focus-visible {
+  background: rgb(255 255 255 / 0.08);
+}
+/* Floating labels and hover cards beside a collapsed rail. */
+.glass-float {
+  background: color-mix(in oklab, var(--color-surface) 62%, transparent);
+  -webkit-backdrop-filter: blur(30px) saturate(180%);
+  backdrop-filter: blur(30px) saturate(180%);
+  border: 1px solid rgb(255 255 255 / 0.8);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.9),
+    0 10px 28px rgb(30 40 80 / 0.14);
+}
+.dark .glass-float {
+  background: rgb(40 40 46 / 0.6);
+  border-color: rgb(255 255 255 / 0.16);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.2),
+    0 10px 28px rgb(0 0 0 / 0.35);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass-pane,
+  .glass-float {
+    background: var(--color-surface);
+  }
 }
