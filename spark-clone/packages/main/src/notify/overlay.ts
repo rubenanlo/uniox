@@ -21,6 +21,9 @@ const EDGE = 6;
  * except while the pointer is over a card, so the empty area stays
  * click-through.
  */
+/** About the old CSS smoke floor (rgb 16 16 20 at 62%), as a native glass tint. */
+const TOAST_GLASS_TINT = '#1010149E';
+
 export class NotifyOverlay {
   private win: BrowserWindow | null = null;
   private loaded: Promise<void> | null = null;
@@ -35,7 +38,11 @@ export class NotifyOverlay {
   private frosted = false;
   /** Share (0–90) of the theme's surface laid over the glass: Settings → Transparency behind. */
   private frost = 0;
-  private readonly backdrops = new GlassBackdrops();
+  /**
+   * Smoked glass (white ink): the smoke is the glass's own tint, so the
+   * toast keeps Liquid Glass's edge and light instead of a flat painted card.
+   */
+  private readonly backdrops = new GlassBackdrops({ tint: TOAST_GLASS_TINT });
   /**
    * Empty but still ordered in: transparent and click-through instead of
    * hidden (see 'empty').
