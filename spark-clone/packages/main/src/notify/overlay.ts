@@ -195,7 +195,7 @@ export class NotifyOverlay {
         this.scheduleIdle();
         return;
       case 'glass':
-        if (this.frosted && win.isVisible() && !this.parked) this.backdrops.sync(msg.rects, win.getBounds());
+        if (this.frosted && win.isVisible() && !this.parked) this.backdrops.sync(msg.rects, win.getBounds(), win.webContents.getZoomFactor());
         else this.backdrops.hide();
         return;
       case 'action': {

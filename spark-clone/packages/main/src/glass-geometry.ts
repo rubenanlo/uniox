@@ -29,3 +29,22 @@ export function backdropBounds(rect: GlassRect, origin: { x: number; y: number }
   return { x: Math.round(origin.x + rect.x + d), y: Math.round(origin.y + rect.y + d), width, height };
 }
 
+
+/**
+ * A page's rects are in CSS pixels; windows are placed in screen points.
+ * They differ by the page's zoom (View → Zoom In/Out). Chromium keeps zoom
+ * per page URL, and the island loads the main window's page, so zooming the
+ * main window zooms the island too: unscaled, every glass window came out
+ * smaller and shifted toward the island's top-left corner (Ruben's Mac,
+ * 2026-12-07, zoom level 0.5 ≈ 1.095×), leaving the text bare beside it.
+ */
+export function zoomRects(rects: GlassRect[], zoom: number): GlassRect[] {
+  if (!Number.isFinite(zoom) || zoom <= 0 || zoom === 1) return rects;
+  return rects.map((r) => ({
+    x: r.x * zoom,
+    y: r.y * zoom,
+    width: r.width * zoom,
+    height: r.height * zoom,
+    radius: r.radius * zoom,
+  }));
+}

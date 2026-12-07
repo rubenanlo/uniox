@@ -123,7 +123,7 @@ export class QuickReplyWindow {
       this.backdrops.hide();
       return;
     }
-    this.backdrops.sync(rects, win.getBounds());
+    this.backdrops.sync(rects, win.getBounds(), win.webContents.getZoomFactor());
   }
 
   /**
