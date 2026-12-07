@@ -1,6 +1,6 @@
 import { BrowserWindow, type Rectangle } from 'electron';
 import type { GlassRect } from '@app/shared';
-import { backdropBounds } from './glass-geometry';
+import { backdropBounds, zoomRects } from './glass-geometry';
 import { traceWindow } from './debug-activation';
 import { makeNonActivating } from './mac-activation';
 
@@ -110,11 +110,14 @@ export class GlassBackdrops {
     }
   }
 
-  /** Put a blur behind each rect (window coordinates of the window at `origin`); hide the rest. */
-  sync(rects: GlassRect[], origin: { x: number; y: number }): void {
+  /**
+   * Put a blur behind each rect (CSS pixels of the page in the window at
+   * `origin`, drawn at `zoom`, its webContents zoom factor); hide the rest.
+   */
+  sync(rects: GlassRect[], origin: { x: number; y: number }, zoom = 1): void {
     if (process.platform !== 'darwin') return;
     const liquid = this.liquid;
-    const panels = rects
+    const panels = zoomRects(rects, zoom)
       .map((r) => ({ radius: Math.round(r.radius), bounds: liquid ? fullBounds(r, origin) : backdropBounds(r, origin) }))
       .filter((p): p is { radius: number; bounds: Rectangle } => !!p.bounds);
     const bounds = panels.map((p) => p.bounds);

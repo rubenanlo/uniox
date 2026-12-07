@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backdropBounds, backdropInset } from '../src/glass-geometry';
+import { backdropBounds, backdropInset, zoomRects } from '../src/glass-geometry';
 
 describe('frosted island backdrops', () => {
   it('insets rounder panels further, so the blur window corners stay hidden', () => {
@@ -20,5 +20,12 @@ describe('frosted island backdrops', () => {
 
   it('skips panels too small to blur', () => {
     expect(backdropBounds({ x: 0, y: 0, width: 3, height: 40, radius: 1 }, { x: 0, y: 0 })).toBeNull();
+  });
+
+  it('scales page rects by the zoom factor so the glass lands under a zoomed page', () => {
+    const rect = { x: 100, y: 40, width: 680, height: 300, radius: 28 };
+    expect(zoomRects([rect], 1)).toEqual([rect]);
+    expect(zoomRects([rect], 1.25)).toEqual([{ x: 125, y: 50, width: 850, height: 375, radius: 35 }]);
+    expect(zoomRects([rect], 0)).toEqual([rect]);
   });
 });
