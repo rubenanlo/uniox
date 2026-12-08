@@ -1,6 +1,6 @@
 import { admin, callerId } from '../_shared/db.ts';
-import { json, preflight } from '../_shared/cors.ts';
-import { type Addr, accessToken, buildMime, CAL, encodeB64Url, GMAIL, gfetch } from '../_shared/google.ts';
+import { cors, json, preflight } from '../_shared/cors.ts';
+import { type Addr, accessToken, buildMime, CAL, encodeB64Url, GMAIL, GMAIL_UPLOAD, gfetch } from '../_shared/google.ts';
 import { type AccountRow, syncCalendar, syncThread } from '../_shared/mailsync.ts';
 
 type Body =
@@ -8,12 +8,20 @@ type Body =
   | { action: 'read'; threadId: string; read: boolean }
   | { action: 'pin'; threadId: string; pinned: boolean }
   | { action: 'snooze'; threadId: string; until: number }
-  | { action: 'send'; accountId: string; to: Addr[]; cc: Addr[]; bcc?: Addr[]; subject: string; body: string; html?: string; threadId?: string; inReplyToMessageId?: string }
+  | { action: 'send'; accountId: string; to: Addr[]; cc: Addr[]; bcc?: Addr[]; subject: string; body: string; html?: string; threadId?: string; inReplyToMessageId?: string; attachments?: OutFile[] }
+  | { action: 'attachment'; messageId: string; attachmentId: string }
   | { action: 'rsvp'; eventId: string; answer: 'accepted' | 'tentative' | 'declined' }
   | { action: 'propose'; eventId: string; startMs: number; endMs: number; note?: string; label?: string }
   | { action: 'freebusy'; accountId: string; emails: string[]; fromMs: number; toMs: number }
   | { action: 'calendars' }
   | { action: 'createEvent'; accountId: string; calendarId?: string; title: string; startMs: number; endMs: number; addMeet: boolean; attendees?: { email: string; name?: string }[] };
+
+/** A file the phone uploaded to the private `outgoing` bucket before sending. */
+type OutFile = { path: string; filename: string; contentType: string };
+
+/** Gmail's limit for a whole message is 25 MB; base64 makes files about a third bigger. */
+const MAX_FILES_BYTES = 25 * 1024 * 1024;
+const OUT_BUCKET = 'outgoing';
 
 /** Mail and calendar writes for the phone. Every call acts on the caller's own data. */
 Deno.serve(async (req) => {
@@ -97,7 +105,21 @@ Deno.serve(async (req) => {
         }
         const { data: s } = await db.from('settings').select('data').eq('user_id', userId).maybeSingle();
         const sig = (s?.data as { signatures?: Record<string, string> } | undefined)?.signatures?.[acct.email];
+        // Files were uploaded under the caller's own folder; read them back here.
+        const outFiles = (b.attachments ?? []).slice(0, 20);
+        const files: { filename: string; contentType: string; data: Uint8Array }[] = [];
+        let total = 0;
+        for (const f of outFiles) {
+          if (!f.path.startsWith(`${userId}/`) || f.path.includes('..')) throw new Error('bad attachment path');
+          const { data: blob, error } = await db.storage.from(OUT_BUCKET).download(f.path);
+          if (error || !blob) throw new Error(`attachment missing: ${f.filename}`);
+          const data = new Uint8Array(await blob.arrayBuffer());
+          total += data.length;
+          if (total > MAX_FILES_BYTES) throw new Error('Attachments are over Gmail’s 25 MB limit');
+          files.push({ filename: f.filename || 'file', contentType: f.contentType, data });
+        }
         const mime = buildMime({
+          attachments: files,
           from: { email: acct.email, name: acct.display_name || undefined },
           to: b.to,
           cc: b.cc,
@@ -109,12 +131,54 @@ Deno.serve(async (req) => {
           inReplyTo,
           references,
         });
-        const sent = await gfetch<{ threadId: string }>(token, `${GMAIL}/messages/send`, {
-          method: 'POST',
-          body: JSON.stringify({ raw: encodeB64Url(mime), ...(gmailThreadId ? { threadId: gmailThreadId } : {}) }),
-        });
+        let sent: { threadId: string };
+        if (files.length) {
+          // Big messages go through Gmail's upload endpoint (35 MB) rather than the JSON one (5 MB).
+          const q = gmailThreadId ? `&threadId=${encodeURIComponent(gmailThreadId)}` : '';
+          const res = await fetch(`${GMAIL_UPLOAD}/messages/send?uploadType=media${q}`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'message/rfc822' },
+            body: mime,
+          });
+          if (!res.ok) throw new Error(`send: ${res.status} ${await res.text()}`);
+          sent = (await res.json()) as { threadId: string };
+        } else {
+          sent = await gfetch<{ threadId: string }>(token, `${GMAIL}/messages/send`, {
+            method: 'POST',
+            body: JSON.stringify({ raw: encodeB64Url(mime), ...(gmailThreadId ? { threadId: gmailThreadId } : {}) }),
+          });
+        }
+        if (outFiles.length) await db.storage.from(OUT_BUCKET).remove(outFiles.map((f) => f.path));
         await syncThread(db, token, acct, sent.threadId);
         return json({ ok: true });
+      }
+
+      case 'attachment': {
+        // One received file, streamed back as its own bytes for the viewer / share sheet.
+        const { data: m } = await db
+          .from('messages')
+          .select('id, account_id, gmail_id, attachments')
+          .eq('id', b.messageId)
+          .eq('user_id', userId)
+          .single();
+        if (!m) throw new Error('message not found');
+        const att = ((m.attachments ?? []) as { id: string; filename: string; contentType: string }[]).find(
+          (a) => a.id === b.attachmentId,
+        );
+        if (!att) throw new Error('attachment not found');
+        const token = await accessToken(db, m.account_id);
+        const got = await gfetch<{ data?: string }>(token, `${GMAIL}/messages/${m.gmail_id}/attachments/${att.id}`);
+        if (!got.data) throw new Error('empty attachment');
+        const bin = atob(got.data.replace(/-/g, '+').replace(/_/g, '/'));
+        const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+        return new Response(bytes, {
+          headers: {
+            ...cors,
+            'Content-Type': att.contentType || 'application/octet-stream',
+            'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(att.filename)}`,
+            'Cache-Control': 'private, max-age=300',
+          },
+        });
       }
 
       case 'rsvp': {

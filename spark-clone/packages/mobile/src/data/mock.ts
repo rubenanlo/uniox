@@ -111,6 +111,7 @@ let threads: MobileThread[] = [
     lastFrom: JEFFREY,
     snippet: 'Attached are the final profiles for sign-off before Monday.',
     lastMessageAt: todayAt(9, 41),
+    hasAttachments: true,
     unreadCount: 1,
     priority: true,
   }),
@@ -374,7 +375,18 @@ export const mockApi: UnioxApi = {
     const thread = threads.find((x) => x.id === id);
     if (!thread) throw new Error('Thread not found');
     const list = messages[id] ?? [
-      msg(`${id}-m`, id, thread.lastFrom ?? ME, thread.snippet, thread.lastMessageAt),
+      {
+        ...msg(`${id}-m`, id, thread.lastFrom ?? ME, thread.snippet, thread.lastMessageAt),
+        // The sign-off email carries files, to show attachments in the demo.
+        attachments:
+          id === 't4'
+            ? [
+                { id: 'f1', filename: 'Country profiles 2026 – final.pdf', contentType: 'application/pdf', size: 4_404_019 },
+                { id: 'f2', filename: 'Kenya dashboard.png', contentType: 'image/png', size: 880_640 },
+                { id: 'f3', filename: 'Profiles data.xlsx', contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', size: 1_153_434 },
+              ]
+            : [],
+      },
     ];
     return delay({ thread, messages: list });
   },
@@ -405,6 +417,7 @@ export const mockApi: UnioxApi = {
     return delay(undefined);
   },
   proposeTime: () => delay(undefined, 400),
+  attachment: (_id, att) => delay(mockFile(att), 500),
   freeBusy(_acct, emails, from, to) {
     const mine = eventsAround()
       .filter((e) => !e.allDay && !e.free && e.endMs > from && e.startMs < to)
@@ -522,3 +535,33 @@ export const mockApi: UnioxApi = {
     return () => listeners.delete(cb);
   },
 };
+
+/** A stand-in file for the demo viewer: a one-page PDF or a small picture. */
+function mockFile(att: { filename: string; contentType: string }): Blob {
+  if (att.contentType.startsWith('image/')) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="560"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd29d"/><stop offset=".5" stop-color="#f08a5d"/><stop offset="1" stop-color="#6a4c93"/></linearGradient></defs><rect width="800" height="560" fill="url(#g)"/><text x="40" y="520" font-family="sans-serif" font-size="36" fill="#fff">${att.filename}</text></svg>`;
+    return new Blob([svg], { type: 'image/svg+xml' });
+  }
+  if (att.contentType === 'application/pdf') {
+    const text = att.filename.replace(/[()\\]/g, '');
+    const content = `BT /F1 24 Tf 60 740 Td (${text}) Tj ET`;
+    const objs = [
+      '<< /Type /Catalog /Pages 2 0 R >>',
+      '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+      `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    ];
+    let pdf = '%PDF-1.4\n';
+    const offs: number[] = [];
+    objs.forEach((o, i) => {
+      offs.push(pdf.length);
+      pdf += `${i + 1} 0 obj\n${o}\nendobj\n`;
+    });
+    const x = pdf.length;
+    pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`;
+    pdf += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF`;
+    return new Blob([pdf], { type: 'application/pdf' });
+  }
+  return new Blob([`Demo file: ${att.filename}`], { type: att.contentType || 'text/plain' });
+}
