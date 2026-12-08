@@ -110,10 +110,20 @@ export interface ComposeDraft {
   body: string;
   /** The formatted body as HTML (bold, lists, quotes, links), when there is any. */
   html?: string;
+  /** The Gmail draft this was opened from; it is removed once sent. */
+  gmailDraftId?: string;
   /** Gmail thread being answered, when replying. */
   threadId?: string;
   inReplyToMessageId?: string;
+  /**
+   * Files picked on the phone. Uploaded when the message is sent; never kept
+   * in the offline outbox (localStorage can't hold them).
+   */
+  files?: File[];
 }
+
+/** Gmail's limit for a whole message; files count about a third more once encoded. */
+export const MAX_ATTACH_BYTES = 25 * 1024 * 1024;
 
 export interface FirstRead {
   summary: string;
@@ -161,4 +171,27 @@ export interface SearchResults {
   answer: string | null;
   threads: MobileThread[];
   events: MobileEvent[];
+}
+
+/** A Gmail draft, as the Drafts folder lists it. */
+export interface GmailDraft {
+  id: string;
+  accountId: string;
+  to: Address[];
+  subject: string;
+  snippet: string;
+  updatedAt: number;
+  /** Our thread id when the draft answers a synced thread. */
+  threadId: string | null;
+}
+
+/** A Gmail draft in full, to open in the composer. */
+export interface GmailDraftFull {
+  id: string;
+  accountId: string;
+  to: Address[];
+  cc: Address[];
+  subject: string;
+  text: string;
+  html: string | null;
 }

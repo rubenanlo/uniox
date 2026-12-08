@@ -1,5 +1,5 @@
 import { dedupeMirroredEvents } from '@app/shared';
-import type { AiKeyStatus, ThreadAction, UnioxApi } from './api';
+import type { AiKeyStatus, NamedBlock, ThreadAction, UnioxApi } from './api';
 import {
   type Address,
   DEFAULT_SETTINGS,
@@ -72,6 +72,9 @@ function t(
   };
 }
 
+/** Demo threads moved to Trash, for the Trash folder. */
+const trashed = new Set<string>();
+
 let threads: MobileThread[] = [
   t({
     id: 't1',
@@ -111,6 +114,7 @@ let threads: MobileThread[] = [
     lastFrom: JEFFREY,
     snippet: 'Attached are the final profiles for sign-off before Monday.',
     lastMessageAt: todayAt(9, 41),
+    hasAttachments: true,
     unreadCount: 1,
     priority: true,
   }),
@@ -368,6 +372,53 @@ export const mockApi: UnioxApi = {
   connectAccount: () => delay(undefined),
   accounts: () => delay(ACCOUNTS),
   syncNow: () => delay(undefined, 500),
+  drafts: () =>
+    delay([
+      {
+        id: 'd1',
+        accountId: 'a1',
+        to: [ISABELA],
+        subject: 'Re: JIC | Domain',
+        snippet: 'Tuesday at 10 works for me. I will send the DNS details after',
+        updatedAt: todayAt(8, 5),
+        threadId: 't1',
+      },
+    ]),
+  draft: (accountId, id) =>
+    delay({
+      id,
+      accountId,
+      to: [ISABELA],
+      cc: [],
+      subject: 'Re: JIC | Domain',
+      text: 'Tuesday at 10 works for me. I will send the DNS details after the call.',
+      html: null,
+    }),
+  folder: (name, { accountId, limit = 100 } = {}) =>
+    delay(
+      threads
+        .filter((x) => !accountId || x.accountId === accountId)
+        .filter((x) => {
+          const binned = trashed.has(x.id);
+          if (name === 'trash') return binned;
+          if (name === 'spam') return false;
+          if (binned) return false;
+          if (name === 'pinned') return x.pinned;
+          if (name === 'snoozed') return x.snoozeUntil !== null;
+          if (name === 'sent')
+            return (
+              [x.lastFrom, ...x.participants].some((p) => p?.email === ME.email) ||
+              !!messages[x.id]?.some((m) => m.fromMe)
+            );
+          return !x.inInbox && x.snoozeUntil === null;
+        })
+        .sort((a, b) =>
+          name === 'snoozed'
+            ? (a.snoozeUntil ?? 0) - (b.snoozeUntil ?? 0)
+            : b.lastMessageAt - a.lastMessageAt,
+        )
+        .slice(0, limit),
+    ),
   threads: ({ accountId, limit = 100 }) =>
     delay(
       threads
@@ -379,7 +430,18 @@ export const mockApi: UnioxApi = {
     const thread = threads.find((x) => x.id === id);
     if (!thread) throw new Error('Thread not found');
     const list = messages[id] ?? [
-      msg(`${id}-m`, id, thread.lastFrom ?? ME, thread.snippet, thread.lastMessageAt),
+      {
+        ...msg(`${id}-m`, id, thread.lastFrom ?? ME, thread.snippet, thread.lastMessageAt),
+        // The sign-off email carries files, to show attachments in the demo.
+        attachments:
+          id === 't4'
+            ? [
+                { id: 'f1', filename: 'Country profiles 2026 – final.pdf', contentType: 'application/pdf', size: 4_404_019 },
+                { id: 'f2', filename: 'Kenya dashboard.png', contentType: 'image/png', size: 880_640 },
+                { id: 'f3', filename: 'Profiles data.xlsx', contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', size: 1_153_434 },
+              ]
+            : [],
+      },
     ];
     return delay({ thread, messages: list });
   },
@@ -389,8 +451,10 @@ export const mockApi: UnioxApi = {
       switch (action.kind) {
         case 'archive':
         case 'trash':
+          trashed.add(x.id);
           return { ...x, inInbox: false };
         case 'inbox':
+          trashed.delete(x.id);
           return { ...x, inInbox: true, snoozeUntil: null };
         case 'read':
           return { ...x, unreadCount: action.read ? 0 : 1 };
@@ -410,10 +474,13 @@ export const mockApi: UnioxApi = {
     return delay(undefined);
   },
   proposeTime: () => delay(undefined, 400),
+  attachment: (_id, att) => delay(mockFile(att), 500),
   freeBusy(_acct, emails, from, to) {
-    const mine = eventsAround()
+    const mineNamed: NamedBlock[] = eventsAround()
       .filter((e) => !e.allDay && !e.free && e.endMs > from && e.startMs < to)
-      .map((e) => ({ startMs: e.startMs, endMs: e.endMs }));
+      .map((e) => ({ startMs: e.startMs, endMs: e.endMs, title: e.title }));
+    const mine = mineNamed.map(({ startMs, endMs }) => ({ startMs, endMs }));
+    const events: Record<string, NamedBlock[]> = { 'me@example.com': mineNamed };
     const busy: Record<string, { startMs: number; endMs: number }[] | null> = {
       'me@example.com': mine,
     };
@@ -434,8 +501,14 @@ export const mockApi: UnioxApi = {
         );
       }
       busy[e.toLowerCase()] = i > 1 ? null : blocks;
+      // The first guest shares event details; the second only free/busy.
+      if (i === 0)
+        events[e.toLowerCase()] = blocks.map((b, k) => ({
+          ...b,
+          title: k % 2 ? 'Partner call' : 'Budget review',
+        }));
     });
-    return delay({ me: 'me@example.com', busy });
+    return delay({ me: 'me@example.com', busy, events });
   },
   calendars: () =>
     delay([
@@ -537,3 +610,33 @@ export const mockApi: UnioxApi = {
     return () => listeners.delete(cb);
   },
 };
+
+/** A stand-in file for the demo viewer: a one-page PDF or a small picture. */
+function mockFile(att: { filename: string; contentType: string }): Blob {
+  if (att.contentType.startsWith('image/')) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="560"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd29d"/><stop offset=".5" stop-color="#f08a5d"/><stop offset="1" stop-color="#6a4c93"/></linearGradient></defs><rect width="800" height="560" fill="url(#g)"/><text x="40" y="520" font-family="sans-serif" font-size="36" fill="#fff">${att.filename}</text></svg>`;
+    return new Blob([svg], { type: 'image/svg+xml' });
+  }
+  if (att.contentType === 'application/pdf') {
+    const text = att.filename.replace(/[()\\]/g, '');
+    const content = `BT /F1 24 Tf 60 740 Td (${text}) Tj ET`;
+    const objs = [
+      '<< /Type /Catalog /Pages 2 0 R >>',
+      '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+      `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    ];
+    let pdf = '%PDF-1.4\n';
+    const offs: number[] = [];
+    objs.forEach((o, i) => {
+      offs.push(pdf.length);
+      pdf += `${i + 1} 0 obj\n${o}\nendobj\n`;
+    });
+    const x = pdf.length;
+    pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`;
+    pdf += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF`;
+    return new Blob([pdf], { type: 'application/pdf' });
+  }
+  return new Blob([`Demo file: ${att.filename}`], { type: att.contentType || 'text/plain' });
+}

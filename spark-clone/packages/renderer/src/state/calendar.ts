@@ -88,6 +88,9 @@ interface CalendarState {
   goToday(): void;
   toggleSidebar(): void;
   toggleRightPane(): void;
+  /** Leaving the calendar: tuck the right pane away so the next visit opens
+   *  without it. An open form keeps its unsaved draft. */
+  collapseRightPane(): void;
   /** Agenda's left glass pane folded down to its narrow rail (`/`). Remembered across launches. */
   agendaPaneCollapsed: boolean;
   toggleAgendaPane(): void;
@@ -138,7 +141,8 @@ export const useCalendar = create<CalendarState>((set, get) => ({
   sidebarOpen: false,
   rightPaneOpen: false,
   agendaPaneCollapsed: readAgendaPaneCollapsed(),
-  gridPanes: { sidebar: true, right: true },
+  // The right pane (shortcuts) starts tucked away; ⌘/ slides it in.
+  gridPanes: { sidebar: true, right: false },
   rightPane: { kind: 'shortcuts' },
   calendarsOpen: false,
   planner: null,
@@ -209,6 +213,16 @@ export const useCalendar = create<CalendarState>((set, get) => ({
 
   toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
   toggleRightPane: () => set((s) => ({ rightPaneOpen: !s.rightPaneOpen })),
+  collapseRightPane: () =>
+    set((s) =>
+      s.rightPane.kind === 'form'
+        ? {}
+        : {
+            rightPaneOpen: false,
+            gridPanes: { ...s.gridPanes, right: false },
+            rightPane: { kind: 'shortcuts' },
+          },
+    ),
   toggleAgendaPane: () =>
     set((s) => {
       const agendaPaneCollapsed = !s.agendaPaneCollapsed;

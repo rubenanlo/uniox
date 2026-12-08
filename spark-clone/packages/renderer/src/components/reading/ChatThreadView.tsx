@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { useUi } from '../../state/store';
 import { registerIdleBlocker } from '../../lib/idleHome';
 import { registerChatReply } from '../../lib/chatReply';
-import { skippedNote, takePastedFiles } from '../../lib/pasteFiles';
+import { readAttachment, skippedNote, takePastedFiles } from '../../lib/pasteFiles';
 import { Composer } from '../composer/Composer';
 import { cn } from '../../lib/utils';
 import { AiMenu, type AiMenuPick } from '../quickreply/AiMenu';
@@ -173,6 +173,21 @@ export function ChatThreadView({ thread }: { thread: ThreadSummary }) {
       if (files.length) openInComposer(forwarding ? 'forward' : undefined, files);
     });
   };
+  // Files dropped from Finder on the reply box do the same; before, they were
+  // ignored without a word.
+  const hasFiles = (e: React.DragEvent) => !docked && e.dataTransfer.types.includes('Files');
+  const onDropFiles = (e: React.DragEvent) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const dropped = Array.from(e.dataTransfer.files);
+    void Promise.allSettled(dropped.map(readAttachment)).then((results) => {
+      const files = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+      const failed = results.length - files.length;
+      if (failed) toast.error(`${failed === 1 ? '1 file' : `${failed} files`} couldn't be attached`);
+      if (files.length) openInComposer(forwarding ? 'forward' : undefined, files);
+    });
+  };
   // r / ⇧R / f while this chat is open answer from its own reply box: r puts
   // the cursor there replying to everyone, ⇧R to the sender, f forwards.
   const answerRef = useRef<(mode: 'reply' | 'reply-all' | 'forward') => void>(() => {});
@@ -313,7 +328,16 @@ export function ChatThreadView({ thread }: { thread: ThreadSummary }) {
             </div>
           </div>
 
-          <div className="relative mx-auto w-full max-w-[860px] shrink-0 px-6 pb-4 pt-1" onPasteCapture={onPasteFiles}>
+          <div
+            className="relative mx-auto w-full max-w-[860px] shrink-0 px-6 pb-4 pt-1"
+            onPasteCapture={onPasteFiles}
+            onDragOverCapture={(e) => {
+              if (!hasFiles(e)) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = 'copy';
+            }}
+            onDropCapture={onDropFiles}
+          >
             {docked ? (
               <Composer key={`${docked.mode}-${docked.replyTo?.id ?? 'new'}`} state={docked} />
             ) : (

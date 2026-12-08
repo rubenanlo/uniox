@@ -113,6 +113,7 @@ export async function gfetch<T>(token: string, url: string, init: RequestInit = 
 }
 
 export const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me';
+export const GMAIL_UPLOAD = 'https://gmail.googleapis.com/upload/gmail/v1/users/me';
 export const CAL = 'https://www.googleapis.com/calendar/v3';
 
 /* ---------- Gmail message parsing ---------- */
@@ -148,6 +149,13 @@ export function decodeB64Url(data: string): string {
 
 export function utf8ToB64(text: string): string {
   const bytes = new TextEncoder().encode(text);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/** Base64 of raw bytes (attachments), chunked so big files don't blow the stack. */
+export function bytesToB64(bytes: Uint8Array): string {
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(bin);
@@ -430,8 +438,12 @@ export function buildMime(opts: {
   references?: string | null;
   /** An iTIP part (REPLY / COUNTER) calendar apps act on. */
   calendar?: { method: string; content: string };
+  /** Files sent with the message; the body then sits in a multipart/mixed wrapper. */
+  attachments?: { filename: string; contentType: string; data: Uint8Array }[];
 }): string {
   const boundary = `uniox-${crypto.randomUUID()}`;
+  const files = opts.attachments ?? [];
+  const mixed = files.length ? `uniox-mixed-${crypto.randomUUID()}` : null;
   const head = [
     `From: ${formatAddr(opts.from)}`,
     `To: ${opts.to.map(formatAddr).join(', ')}`,
@@ -440,16 +452,32 @@ export function buildMime(opts: {
     `Subject: ${encodeWord(opts.subject)}`,
     'MIME-Version: 1.0',
     ...(opts.inReplyTo ? [`In-Reply-To: ${opts.inReplyTo}`, `References: ${[opts.references, opts.inReplyTo].filter(Boolean).join(' ')}`] : []),
-    `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    mixed
+      ? `Content-Type: multipart/mixed; boundary="${mixed}"`
+      : `Content-Type: multipart/alternative; boundary="${boundary}"`,
   ];
   const textToHtml = (t: string) => escapeHtml(t).replace(/\n/g, '<br>');
   const sig = opts.signature?.trim() ? opts.signature.trim() : '';
   const text = sig ? `${opts.body}\n\n${sig}` : opts.body;
   const html = `<div dir="auto">${opts.html?.trim() ? stripActiveContent(opts.html) : textToHtml(opts.body)}${sig ? `<br><br>${textToHtml(sig)}` : ''}</div>`;
   const b64 = (s: string) => utf8ToB64(s).replace(/.{76}/g, '$&\r\n');
+  const fileParts = files.flatMap((f) => {
+    // RFC 2231 filename* keeps accents and spaces intact; plain filename is the fallback.
+    const ascii = f.filename.replace(/[^\x20-\x7e]/g, '_').replace(/"/g, "'");
+    const star = `UTF-8''${encodeURIComponent(f.filename)}`;
+    return [
+      `--${mixed}`,
+      `Content-Type: ${f.contentType || 'application/octet-stream'}; name="${ascii}"`,
+      `Content-Disposition: attachment; filename="${ascii}"; filename*=${star}`,
+      'Content-Transfer-Encoding: base64',
+      '',
+      bytesToB64(f.data).replace(/.{76}/g, '$&\r\n'),
+    ];
+  });
   return [
     ...head,
     '',
+    ...(mixed ? [`--${mixed}`, `Content-Type: multipart/alternative; boundary="${boundary}"`, ''] : []),
     `--${boundary}`,
     'Content-Type: text/plain; charset=UTF-8',
     'Content-Transfer-Encoding: base64',
@@ -470,6 +498,7 @@ export function buildMime(opts: {
         ]
       : []),
     `--${boundary}--`,
+    ...(mixed ? ['', ...fileParts, `--${mixed}--`] : []),
     '',
   ].join('\r\n');
 }
