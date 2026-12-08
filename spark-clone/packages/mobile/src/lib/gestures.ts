@@ -1,8 +1,15 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { back } from './router';
 
-const EDGE = 28;
-const BACK_GO = 90;
+/**
+ * How far in from the left edge a back swipe may start. A thumb swiping in
+ * from the edge rarely lands in the first few px, so this is wider than the
+ * system's; taps there still work because the gesture needs movement.
+ */
+export const EDGE = 44;
+/** Distance that commits a back swipe on release, or a flick at FLICK px/ms. */
+const BACK_GO = 80;
+const FLICK = 0.45;
 const PULL_GO = 72;
 
 /**
@@ -96,14 +103,15 @@ export function useEdgeBack(
   useEffect(() => {
     const el = window;
     const screen = () => location.hash.replace(/^#\/?/, '').split('?')[0] ?? '';
-    let g: { x: number; y: number; on: boolean; d: number } | null = null;
+    let g: { x: number; y: number; on: boolean; d: number; v: number; lx: number; lt: number } | null =
+      null;
     // The screen's own root: what slides away under the finger.
     const page = () => document.querySelector<HTMLElement>('.app > *');
     const start = (e: TouchEvent) => {
       const t = e.touches[0];
       if (!t || e.touches.length > 1 || t.clientX > EDGE) return;
       if (cb.current.off(screen().split('/')[0] ?? '')) return;
-      g = { x: t.clientX, y: t.clientY, on: false, d: 0 };
+      g = { x: t.clientX, y: t.clientY, on: false, d: 0, v: 0, lx: t.clientX, lt: e.timeStamp };
     };
     const move = (e: TouchEvent) => {
       const t = e.touches[0];
@@ -111,14 +119,25 @@ export function useEdgeBack(
       const dx = t.clientX - g.x;
       const dy = t.clientY - g.y;
       if (!g.on) {
-        if (Math.hypot(dx, dy) < 10) return;
-        if (dx > Math.abs(dy)) g.on = true;
+        // Claim a clearly sideways touch on its first move: iOS picks a
+        // scroller (a list, a row of chips) on the first touchmove that is
+        // not cancelled, and after that it ignores preventDefault.
+        if (Math.hypot(dx, dy) < 10) {
+          if (dx >= 2 && dx > Math.abs(dy) * 1.5 && e.cancelable) e.preventDefault();
+          return;
+        }
+        // A thumb sweeps in on an arc: allow up to about 55 degrees off level.
+        if (dx > 0 && dx >= Math.abs(dy) * 0.7) g.on = true;
         else {
           g = null;
           return;
         }
       }
-      e.preventDefault();
+      if (e.cancelable) e.preventDefault();
+      const dt = Math.max(1, e.timeStamp - g.lt);
+      g.v = 0.7 * ((t.clientX - g.lx) / dt) + 0.3 * g.v;
+      g.lx = t.clientX;
+      g.lt = e.timeStamp;
       g.d = Math.max(0, dx);
       const p = page();
       if (p) {
@@ -126,14 +145,18 @@ export function useEdgeBack(
         p.style.transform = `translateX(${g.d}px)`;
       }
     };
-    const end = () => {
+    const end = (e: TouchEvent) => {
       if (!g) return;
-      const { on, d } = g;
+      const { on, d, lt } = g;
+      // A finger that stopped before lifting is not flicking.
+      const v = e.timeStamp - lt < 100 ? g.v : 0;
       g = null;
       if (!on) return;
       const p = page();
       if (p) p.style.transition = 'transform .32s cubic-bezier(.22,1,.36,1)';
-      if (d < BACK_GO) {
+      // A quick flick counts even when short; an interrupted touch never does.
+      const go = e.type !== 'touchcancel' && (d >= BACK_GO || (d >= 30 && v >= FLICK));
+      if (!go) {
         if (p) p.style.transform = '';
         return;
       }
