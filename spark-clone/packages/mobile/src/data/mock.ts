@@ -1,5 +1,5 @@
 import { dedupeMirroredEvents } from '@app/shared';
-import type { AiKeyStatus, ThreadAction, UnioxApi } from './api';
+import type { AiKeyStatus, NamedBlock, ThreadAction, UnioxApi } from './api';
 import {
   type Address,
   DEFAULT_SETTINGS,
@@ -419,9 +419,11 @@ export const mockApi: UnioxApi = {
   proposeTime: () => delay(undefined, 400),
   attachment: (_id, att) => delay(mockFile(att), 500),
   freeBusy(_acct, emails, from, to) {
-    const mine = eventsAround()
+    const mineNamed: NamedBlock[] = eventsAround()
       .filter((e) => !e.allDay && !e.free && e.endMs > from && e.startMs < to)
-      .map((e) => ({ startMs: e.startMs, endMs: e.endMs }));
+      .map((e) => ({ startMs: e.startMs, endMs: e.endMs, title: e.title }));
+    const mine = mineNamed.map(({ startMs, endMs }) => ({ startMs, endMs }));
+    const events: Record<string, NamedBlock[]> = { 'me@example.com': mineNamed };
     const busy: Record<string, { startMs: number; endMs: number }[] | null> = {
       'me@example.com': mine,
     };
@@ -442,8 +444,14 @@ export const mockApi: UnioxApi = {
         );
       }
       busy[e.toLowerCase()] = i > 1 ? null : blocks;
+      // The first guest shares event details; the second only free/busy.
+      if (i === 0)
+        events[e.toLowerCase()] = blocks.map((b, k) => ({
+          ...b,
+          title: k % 2 ? 'Partner call' : 'Budget review',
+        }));
     });
-    return delay({ me: 'me@example.com', busy });
+    return delay({ me: 'me@example.com', busy, events });
   },
   calendars: () =>
     delay([

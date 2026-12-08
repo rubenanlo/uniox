@@ -436,11 +436,11 @@ export function TopBar() {
 }
 
 /**
- * The assistant's entry point wherever the top bar shows (Home and mail; the
- * calendar keeps its corner orb). It toggles the same menu as ⌘., which
- * OrbCorner then docks just below this button.
+ * The assistant's entry point: in the top bar (Home and mail) and in the
+ * calendar header. It toggles the same menu as ⌘., which OrbCorner then docks
+ * just below this button.
  */
-function AssistantButton() {
+export function AssistantButton() {
   const open = useAssistant((s) => s.orbMenuOpen);
   return (
     <Tip label="Assistant" keys={keysFor('assistant-menu')} hidden={open}>

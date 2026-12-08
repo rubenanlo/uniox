@@ -2,9 +2,50 @@ import type { Address } from "@app/shared";
 import { useEffect, useMemo, useState } from "react";
 import { avatarColor, displayName, firstName, initials } from "../lib/format";
 import { useStore } from "../lib/store";
+import type { FreeBusy, NamedBlock } from "../data/api";
 
 type Block = { startMs: number; endMs: number };
-export type GuestBusy = { me: string; busy: Record<string, Block[] | null> };
+export type GuestBusy = FreeBusy;
+
+/** The named meeting behind a busy block, when Google shares its title. */
+export function titleFor(
+  busy: FreeBusy | null,
+  email: string,
+  b: Block,
+): string {
+  const named: NamedBlock[] = busy?.events?.[email.toLowerCase()] ?? [];
+  const hit = named
+    .filter((e) => e.title && e.startMs < b.endMs && e.endMs > b.startMs)
+    .sort(
+      (x, y) =>
+        Math.abs(x.startMs - b.startMs) - Math.abs(y.startMs - b.startMs),
+    )[0];
+  return hit?.title ?? "";
+}
+
+/** Titles of the named meetings that overlap [start, end). */
+function meetingsIn(
+  busy: FreeBusy | null,
+  email: string,
+  start: number,
+  end: number,
+): string[] {
+  const named = busy?.events?.[email.toLowerCase()] ?? [];
+  return [
+    ...new Set(
+      named
+        .filter((e) => e.title && e.startMs < end && e.endMs > start)
+        .map((e) => e.title),
+    ),
+  ];
+}
+
+/** "Budget review" / "Budget review and Partner call" / "Budget review and 2 more". */
+function meetingNames(t: string[]): string {
+  const q = t.map((x) => `“${x}”`);
+  if (q.length <= 2) return q.join(" and ");
+  return `${q[0]} and ${q.length - 1} more`;
+}
 
 const EMAIL = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
 
@@ -208,11 +249,13 @@ export function GuestLanes({
   const rows = [
     {
       key: "me",
+      email: busy?.me ?? "",
       label: "You",
       blocks: busy ? (busy.busy[busy.me] ?? []) : undefined,
     },
     ...guests.map((g) => ({
       key: g.email,
+      email: g.email,
       label: firstName(g),
       blocks: blocksOf(g.email),
     })),
@@ -230,9 +273,18 @@ export function GuestLanes({
 
   let line: string;
   if (loading) line = "Checking their calendars…";
-  else if (busyNow.length)
-    line = `${guestNames(busyNow)} ${busyNow.length > 1 ? "are" : "is"} busy then.`;
-  else if (youBusy) line = "You are busy then.";
+  else if (busyNow.length === 1) {
+    // One person in the way: say which meeting, when they share its name.
+    const t = meetingsIn(busy, busyNow[0]!.email, start, end);
+    line = t.length
+      ? `${guestNames(busyNow)} is in ${meetingNames(t)} then.`
+      : `${guestNames(busyNow)} is busy then.`;
+  } else if (busyNow.length)
+    line = `${guestNames(busyNow)} are busy then.`;
+  else if (youBusy) {
+    const t = meetingsIn(busy, busy?.me ?? "", start, end);
+    line = t.length ? `You have ${meetingNames(t)} then.` : "You are busy then.";
+  }
   else {
     const seen = guests.filter((g) => blocksOf(g.email) !== null);
     line =
@@ -258,16 +310,22 @@ export function GuestLanes({
               <span className="lane">
                 {(r.blocks ?? [])
                   .filter((b) => b.endMs > lo && b.startMs < hi)
-                  .map((b) => (
-                    <span
-                      key={`${b.startMs}-${b.endMs}`}
-                      className="busy"
-                      style={{
-                        left: pct(b.startMs),
-                        width: `calc(${pct(b.endMs)} - ${pct(b.startMs)})`,
-                      }}
-                    />
-                  ))}
+                  .map((b) => {
+                    const title = titleFor(busy, r.email, b);
+                    return (
+                      <span
+                        key={`${b.startMs}-${b.endMs}`}
+                        className={`busy${title ? " named" : ""}`}
+                        title={title || undefined}
+                        style={{
+                          left: pct(b.startMs),
+                          width: `calc(${pct(b.endMs)} - ${pct(b.startMs)})`,
+                        }}
+                      >
+                        {title}
+                      </span>
+                    );
+                  })}
               </span>
             )}
           </div>

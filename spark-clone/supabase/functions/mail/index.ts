@@ -301,12 +301,21 @@ Deno.serve(async (req) => {
             }),
           },
         );
+        const me = acct.email.toLowerCase();
         const out: Record<string, { startMs: number; endMs: number }[] | null> = {};
         for (const e of emails) {
-          const c = r.calendars[e === acct.email.toLowerCase() ? 'primary' : e];
+          const c = r.calendars[e === me ? 'primary' : e];
           out[e] = !c || c.errors?.length ? null : (c.busy ?? []).map((x) => ({ startMs: Date.parse(x.start), endMs: Date.parse(x.end) }));
         }
-        return json({ me: acct.email.toLowerCase(), busy: out });
+        // Name the meetings where we can: always yours, and a colleague's when
+        // they share event details (same as the Mac's Find a time, PR 159).
+        const seen = emails.filter((e) => out[e]);
+        const named = await Promise.all(seen.map((e) => personEvents(token, e === me ? 'primary' : e, e, b.fromMs, b.toMs)));
+        const events: Record<string, { startMs: number; endMs: number; title: string }[]> = {};
+        seen.forEach((e, i) => {
+          if (named[i]) events[e] = named[i]!;
+        });
+        return json({ me, busy: out, events });
       }
 
       case 'calendars': {
@@ -366,3 +375,50 @@ Deno.serve(async (req) => {
     return json({ error: (e as Error).message }, 500);
   }
 });
+
+/**
+ * A person's timed meetings in [fromMs, toMs) from their primary calendar, or
+ * null when Google refuses (no access to event details). Free, cancelled and
+ * declined events are left out, matching what free/busy counts. Title is ''
+ * where Google hides it (private events).
+ */
+async function personEvents(
+  token: string,
+  calendarId: string,
+  email: string,
+  fromMs: number,
+  toMs: number,
+): Promise<{ startMs: number; endMs: number; title: string }[] | null> {
+  type Item = {
+    status?: string;
+    summary?: string;
+    transparency?: string;
+    start?: { dateTime?: string };
+    end?: { dateTime?: string };
+    attendees?: { email?: string; responseStatus?: string }[];
+  };
+  try {
+    const q = new URLSearchParams({
+      singleEvents: 'true',
+      orderBy: 'startTime',
+      maxResults: '250',
+      timeMin: new Date(fromMs).toISOString(),
+      timeMax: new Date(toMs).toISOString(),
+      fields: 'items(status,summary,start,end,transparency,attendees(email,responseStatus))',
+    });
+    const r = await gfetch<{ items?: Item[] }>(token, `${CAL}/calendars/${encodeURIComponent(calendarId)}/events?${q}`);
+    return (r.items ?? [])
+      .filter(
+        (i) =>
+          i.status !== 'cancelled' &&
+          i.transparency !== 'transparent' &&
+          !!i.start?.dateTime &&
+          !!i.end?.dateTime &&
+          !i.attendees?.some((a) => a.email?.toLowerCase() === email && a.responseStatus === 'declined'),
+      )
+      .map((i) => ({ startMs: Date.parse(i.start!.dateTime!), endMs: Date.parse(i.end!.dateTime!), title: (i.summary ?? '').trim() }))
+      .filter((e) => e.endMs > e.startMs);
+  } catch {
+    return null;
+  }
+}
