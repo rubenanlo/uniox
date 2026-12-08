@@ -285,6 +285,8 @@ function ev(
 
 const created: MobileEvent[] = [];
 const answers: Record<string, MobileEvent['myAnswer']> = {};
+const edits: Record<string, Partial<MobileEvent>> = {};
+const deleted = new Set<string>();
 
 function eventsAround(): MobileEvent[] {
   const out: MobileEvent[] = [...created];
@@ -346,7 +348,10 @@ function eventsAround(): MobileEvent[] {
     }),
     ev('dentist-mirror', 'Busy', todayAt(17, 30, 1), todayAt(18, 15, 1), '#2f63e7'),
   );
-  return out.map((e) => (e.id in answers ? { ...e, myAnswer: answers[e.id]! } : e));
+  return out
+    .filter((e) => !deleted.has(e.id))
+    .map((e) => ({ ...e, ...edits[e.id] }))
+    .map((e) => (e.id in answers ? { ...e, myAnswer: answers[e.id]! } : e));
 }
 
 let settings: SharedSettings = { ...DEFAULT_SETTINGS };
@@ -443,6 +448,16 @@ export const mockApi: UnioxApi = {
       })),
       { accountId: 'a2', id: 'family@group', name: 'Family', color: '#e8833a', primary: false },
     ]),
+  async updateEvent(id, patch) {
+    edits[id] = { ...edits[id], ...patch };
+    emit();
+    await delay(undefined, 300);
+  },
+  async deleteEvent(id) {
+    deleted.add(id);
+    emit();
+    await delay(undefined, 300);
+  },
   async createEvent(input) {
     created.push(
       ev(

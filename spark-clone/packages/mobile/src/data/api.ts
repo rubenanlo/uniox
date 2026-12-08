@@ -72,6 +72,13 @@ export interface UnioxApi {
     /** Guests to invite; Google emails them the invite. */
     attendees?: { email: string; name?: string }[];
   }): Promise<void>;
+  /** Change an event you organize; guests get Google's update email. */
+  updateEvent(
+    eventId: string,
+    patch: { title?: string; startMs?: number; endMs?: number },
+  ): Promise<void>;
+  /** Delete an event you organize; guests get Google's cancellation. */
+  deleteEvent(eventId: string): Promise<void>;
 
   search(query: string): Promise<SearchResults>;
 
