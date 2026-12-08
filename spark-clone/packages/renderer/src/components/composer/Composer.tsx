@@ -27,6 +27,7 @@ import type {
   Template,
 } from '@app/shared';
 import { api } from '../../lib/api';
+import { readAttachment, skippedNote, takePastedFiles } from '../../lib/pasteFiles';
 import {
   registerComposerAccount,
   registerComposerEditor,
@@ -259,7 +260,9 @@ export function Composer({ state, windowed = false }: { state: ComposerState; wi
   const [subject, setSubject] = useState(
     restore?.subject ?? (state.subject ? replySubject(state.mode, state.subject) : ''),
   );
-  const [attachments, setAttachments] = useState<OutgoingAttachment[]>(restore?.attachments ?? []);
+  const [attachments, setAttachments] = useState<OutgoingAttachment[]>(
+    restore?.attachments ?? state.initialAttachments ?? [],
+  );
   const [quotedHtml, setQuotedHtml] = useState(restore?.quotedHtml ?? '');
   const [sending, setSending] = useState(false);
   const [showSendLater, setShowSendLater] = useState(false);
@@ -383,20 +386,19 @@ export function Composer({ state, windowed = false }: { state: ComposerState; wi
   const addFiles = useCallback((files: FileList | null) => {
     if (!files) return;
     for (const file of Array.from(files)) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const dataUrl = reader.result as string;
-        setAttachments((prev) => [
-          ...prev,
-          {
-            filename: file.name,
-            contentType: file.type || 'application/octet-stream',
-            dataBase64: dataUrl.slice(dataUrl.indexOf(',') + 1),
-          },
-        ]);
-      };
-      reader.readAsDataURL(file);
+      void readAttachment(file).then((a) => setAttachments((prev) => [...prev, a]));
     }
+  }, []);
+
+  // ⌘V of files copied in Finder attaches every one of them.
+  const onPasteFiles = useCallback((e: React.ClipboardEvent) => {
+    const pending = takePastedFiles(e);
+    if (!pending) return;
+    void pending.then(({ files, skipped }) => {
+      if (files.length) setAttachments((prev) => [...prev, ...files]);
+      const note = skippedNote(skipped);
+      if (note) toast(note);
+    });
   }, []);
 
   const buildDraft = useCallback((): OutgoingDraft | null => {
@@ -746,6 +748,7 @@ export function Composer({ state, windowed = false }: { state: ComposerState; wi
           setDragOver(false);
           addFiles(e.dataTransfer.files);
         }}
+        onPasteCapture={onPasteFiles}
       >
         {dragOver && (
           <div className="border-accent bg-surface/90 pointer-events-none absolute inset-1.5 z-50 flex items-center justify-center rounded-xl border-2 border-dashed">

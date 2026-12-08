@@ -1,9 +1,11 @@
-import type { MessageMeta, ThreadSummary } from '@app/shared';
+import type { MessageMeta, OutgoingAttachment, ThreadSummary } from '@app/shared';
 import { CalendarClock, Forward, Sparkles, SquareArrowOutUpRight } from 'lucide-react';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { useUi } from '../../state/store';
 import { registerIdleBlocker } from '../../lib/idleHome';
 import { registerChatReply } from '../../lib/chatReply';
+import { skippedNote, takePastedFiles } from '../../lib/pasteFiles';
 import { Composer } from '../composer/Composer';
 import { cn } from '../../lib/utils';
 import { AiMenu, type AiMenuPick } from '../quickreply/AiMenu';
@@ -144,6 +146,7 @@ export function ChatThreadView({ thread }: { thread: ThreadSummary }) {
   const docked = composer?.docked && composer.replyTo?.threadId === thread.id ? composer : null;
   const openInComposer = (
     mode: 'reply' | 'reply-all' | 'forward' = chat.all ? 'reply-all' : 'reply',
+    attachments?: OutgoingAttachment[],
   ) => {
     if (!latest) return;
     const text = mode === 'forward' ? '' : chat.replyText();
@@ -154,8 +157,21 @@ export function ChatThreadView({ thread }: { thread: ThreadSummary }) {
       subject: latest.subject,
       docked: true,
       ...(text ? { initialBody: text, initialBodyHtml: chat.replyHtml() } : {}),
+      ...(attachments?.length ? { initialAttachments: attachments } : {}),
     });
     if (text) chat.setDraft('');
+  };
+  // Files pasted into the reply box (⌘V after copying them in Finder) grow it
+  // into the composer with them attached, keeping what was typed.
+  const onPasteFiles = (e: React.ClipboardEvent) => {
+    if (docked) return; // the composer takes its own pastes
+    const pending = takePastedFiles(e);
+    if (!pending) return;
+    void pending.then(({ files, skipped }) => {
+      const note = skippedNote(skipped);
+      if (note) toast(note);
+      if (files.length) openInComposer(forwarding ? 'forward' : undefined, files);
+    });
   };
   // r / ⇧R / f while this chat is open answer from its own reply box: r puts
   // the cursor there replying to everyone, ⇧R to the sender, f forwards.
@@ -297,7 +313,7 @@ export function ChatThreadView({ thread }: { thread: ThreadSummary }) {
             </div>
           </div>
 
-          <div className="relative mx-auto w-full max-w-[860px] shrink-0 px-6 pb-4 pt-1">
+          <div className="relative mx-auto w-full max-w-[860px] shrink-0 px-6 pb-4 pt-1" onPasteCapture={onPasteFiles}>
             {docked ? (
               <Composer key={`${docked.mode}-${docked.replyTo?.id ?? 'new'}`} state={docked} />
             ) : (
