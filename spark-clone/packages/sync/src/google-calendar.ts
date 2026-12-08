@@ -495,6 +495,49 @@ export async function queryFreeBusy(
   return out;
 }
 
+/**
+ * Another person's timed meetings in [startMs, endMs), read from their
+ * primary calendar (id = their email). Works when they share event details
+ * with the caller; returns null when Google refuses. Free, cancelled,
+ * all-day and declined events are left out, matching what free/busy counts.
+ */
+export async function listPersonEvents(
+  token: string,
+  email: string,
+  startMs: number,
+  endMs: number,
+): Promise<{ startMs: number; endMs: number; title: string }[] | null> {
+  try {
+    const { items } = await pageEvents(token, email, {
+      singleEvents: 'true',
+      timeMin: new Date(startMs).toISOString(),
+      timeMax: new Date(endMs).toISOString(),
+      fields:
+        'items(status,summary,start,end,transparency,attendees(email,responseStatus)),nextPageToken',
+    });
+    const me = email.toLowerCase();
+    return items
+      .filter(
+        (i) =>
+          i.status !== 'cancelled' &&
+          i.transparency !== 'transparent' &&
+          !!i.start?.dateTime &&
+          !!i.end?.dateTime &&
+          !i.attendees?.some(
+            (a) => a.email?.toLowerCase() === me && a.responseStatus === 'declined',
+          ),
+      )
+      .map((i) => ({
+        startMs: Date.parse(i.start!.dateTime!),
+        endMs: Date.parse(i.end!.dateTime!),
+        title: (i.summary ?? '').trim(),
+      }))
+      .filter((e) => e.endMs > e.startMs);
+  } catch {
+    return null;
+  }
+}
+
 /** A calendar's IANA zone, or null when the caller can't read its details. */
 export async function getCalendarTimeZone(
   token: string,

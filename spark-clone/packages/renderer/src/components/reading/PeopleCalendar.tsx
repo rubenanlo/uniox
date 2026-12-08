@@ -8,8 +8,10 @@ import {
   type GroupSlot,
   type Participant,
 } from '../../lib/availability';
-import type { Address, PersonFreeBusy } from '@app/shared';
+import type { Address, Calendar, CalendarEvent, PersonFreeBusy } from '@app/shared';
 import { api } from '../../lib/api';
+import { eventColor, softFill } from '../../lib/agenda';
+import { layoutColumns } from '../../lib/eventLayout';
 import { inviteDescriptionHtml, nextFreeFor } from '../../lib/inviteDraft';
 import { InvitePanel, inviteCalendars, type InviteForm } from './InvitePanel';
 import { cn, hueOf, initials } from '../../lib/utils';
@@ -63,6 +65,30 @@ function Face({ label }: { label: string }) {
     </span>
   );
 }
+
+/** A tiny face on a meeting block: whose meeting it is. */
+function MiniFace({ label }: { label: string }) {
+  const h = hueOf(label);
+  return (
+    <span
+      title={label}
+      className="flex h-3.5 min-w-3.5 shrink-0 items-center justify-center rounded-[4px] px-[2px] text-[8px] font-bold text-white"
+      style={{ background: `hsl(${h} 55% 52%)` }}
+    >
+      {initials(label)}
+    </span>
+  );
+}
+
+/** One meeting on the grid: yours, someone's, or one you share. */
+interface Block {
+  ev: CalendarEvent;
+  /** Ticked people whose calendar shows it (not you). */
+  who: Participant[];
+}
+
+const blockKey = (title: string, startMs: number, endMs: number) =>
+  `${title.trim().toLowerCase()}|${startMs}|${endMs}`;
 
 /** "Alyson and Helen are busy" from ["Alyson is busy", "Helen is busy"]; other issues as a list. */
 function clashLine(issues: string[]): string {
@@ -219,6 +245,14 @@ export function PeopleCalendar({
   );
   const [sending, setSending] = useState(false);
   const [choices, setChoices] = useState<{ id: string; label: string }[]>([]);
+  // Calendar colours, so your own meetings wear the same tint as in Calendar.
+  const [calendars, setCalendars] = useState<Calendar[]>([]);
+  useEffect(() => {
+    void api
+      .query('calendar:list', undefined)
+      .then(setCalendars)
+      .catch(() => {});
+  }, []);
   const inviting = form !== null;
   const page = inviting ? INVITE_PAGE : PAGE;
   const pageRef = useRef(page);
@@ -438,6 +472,7 @@ export function PeopleCalendar({
         timeZone: mine?.timeZone ?? null,
         zoneSource: mine?.timeZone ? 'google' : undefined,
         busy: mine?.busy ?? null,
+        events: mine?.events ?? null,
       },
     ]);
   };
@@ -667,7 +702,13 @@ export function PeopleCalendar({
                 Free for everyone ticked
               </span>
               <span className="flex items-center gap-2">
-                <span className="border-hairline bg-surface/70 h-3 w-3 rounded-[3px] border" />
+                <span
+                  className="h-3 w-3 rounded-[3px]"
+                  style={{
+                    // Meetings wear their calendar's tint: hint at a couple of them.
+                    background: 'linear-gradient(135deg, #e8834a55 50%, #7c5cf055 50%)',
+                  }}
+                />
                 Your meetings
               </span>
               <span className="flex items-center gap-2">
@@ -721,11 +762,51 @@ export function PeopleCalendar({
                   const free = runs(
                     cells.map((c) => (c.ok && !c.past ? (c.inWindow ? 'in' : 'out') : null)),
                   );
-                  const mine = withMe
+                  const inView = (b: { startMs: number; endMs: number }) =>
+                    b.startMs < at(day, rows) && b.endMs > at(day, 0);
+                  // Your own meetings by name; any busy time they don't explain stays "Busy".
+                  // Your meetings, then ticked people's named ones; one shared meeting is one block.
+                  const byKey = new Map<string, Block>();
+                  if (withMe)
+                    for (const ev of (grid.myEvents ?? []).filter(inView))
+                      byKey.set(blockKey(ev.title || ev.id, ev.startMs, ev.endMs), { ev, who: [] });
+                  for (const p of selected)
+                    for (const e of (p.events ?? []).filter(inView)) {
+                      // Untitled (private, or free/busy only): the free shading already says it.
+                      if (!e.title) continue;
+                      const k = blockKey(e.title, e.startMs, e.endMs);
+                      const b = byKey.get(k);
+                      if (b) {
+                        if (!b.who.includes(p)) b.who.push(p);
+                        continue;
+                      }
+                      byKey.set(k, {
+                        ev: {
+                          id: `${p.email}:${k}`,
+                          calendarId: `person:${p.email}`,
+                          source: 'google',
+                          title: e.title,
+                          startMs: e.startMs,
+                          endMs: e.endMs,
+                          allDay: false,
+                          eventType: 'default',
+                          readOnly: true,
+                        },
+                        who: [p],
+                      });
+                    }
+                  const blocks = new Map([...byKey.values()].map((b) => [b.ev, b]));
+                  const mine = layoutColumns([...blocks.keys()]);
+                  const unnamed = withMe
                     ? mergeIntervals(
-                        grid.myBusy.filter(
-                          (b) => b.startMs < at(day, rows) && b.endMs > at(day, 0),
-                        ),
+                        grid.myBusy
+                          .filter(inView)
+                          .filter(
+                            (b) =>
+                              !(grid.myEvents ?? []).some(
+                                (m) => m.startMs <= b.startMs && m.endMs >= b.endMs,
+                              ),
+                          ),
                       )
                     : [];
                   const y = (ms: number) =>
@@ -821,9 +902,9 @@ export function PeopleCalendar({
                             }}
                           />
                         ))}
-                        {mine.map((b) => (
+                        {unnamed.map((b) => (
                           <div
-                            key={b.startMs}
+                            key={`busy-${b.startMs}`}
                             className="border-hairline bg-surface/70 text-ink-muted absolute inset-x-1 overflow-hidden rounded-[7px] border px-2 py-0.5 text-[11px] leading-tight"
                             style={{
                               top: y(b.startMs) + 1,
@@ -833,6 +914,55 @@ export function PeopleCalendar({
                             <span className="text-ink font-medium">Busy</span>
                           </div>
                         ))}
+                        {mine.map(({ event: ev, col, cols }) => {
+                          const h = Math.max(row - 2, y(ev.endMs) - y(ev.startMs) - 2);
+                          const who = blocks.get(ev)?.who ?? [];
+                          const theirs = ev.calendarId.startsWith('person:');
+                          // Someone else's meeting wears their face colour; yours, the calendar's.
+                          const color = theirs
+                            ? `hsl(${hueOf(who[0]?.name || who[0]?.email || '')} 55% 55%)`
+                            : eventColor(ev, calendars);
+                          const faces = who.length > 0 && (
+                            <span className="absolute top-[3px] right-1 flex gap-0.5">
+                              {who.slice(0, 3).map((p) => (
+                                <MiniFace key={p.email} label={p.name || p.email} />
+                              ))}
+                            </span>
+                          );
+                          const time = `${hm(ev.startMs)} – ${hm(ev.endMs)}`;
+                          // Room for a second line once the block is about two lines tall.
+                          const tall = h >= 30;
+                          return (
+                            <div
+                              key={`${ev.id}-${ev.startMs}`}
+                              className="bg-surface/80 text-ink absolute overflow-hidden rounded-[7px] px-2 py-0.5 text-[11px] leading-tight"
+                              style={{
+                                top: y(ev.startMs) + 1,
+                                height: h,
+                                paddingRight: who.length
+                                  ? 8 + 16 * Math.min(3, who.length)
+                                  : undefined,
+                                left: `calc(${(col / cols) * 100}% + 4px)`,
+                                width: `calc(${100 / cols}% - 8px)`,
+                                // Soft tint of the calendar colour over an opaque base, as in Calendar.
+                                backgroundImage: `linear-gradient(${softFill(color, 26)}, ${softFill(color, 26)})`,
+                              }}
+                            >
+                              {faces}
+                              {tall ? (
+                                <>
+                                  <div className="truncate font-semibold">{ev.title || 'Busy'}</div>
+                                  <div className="text-ink-faint truncate tabular-nums">{time}</div>
+                                </>
+                              ) : (
+                                <div className="truncate">
+                                  <span className="font-semibold">{ev.title || 'Busy'}</span>
+                                  <span className="text-ink-faint tabular-nums"> · {time}</span>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
                         {cells.map((c, r) => (
                           <div
                             key={r}

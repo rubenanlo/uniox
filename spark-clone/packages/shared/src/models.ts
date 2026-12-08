@@ -250,6 +250,12 @@ export const DEFAULT_SCHEDULING: SchedulingPresets = {
  */
 export interface PersonFreeBusy {
   busy: { startMs: number; endMs: number }[] | null;
+  /**
+   * Their timed meetings, when they share event details with the user (a
+   * colleague's default in many Workspaces). Title is '' where Google hides
+   * it (private events, free/busy-only access). Absent when not readable.
+   */
+  events?: { startMs: number; endMs: number; title: string }[] | null;
   /** Their calendar's IANA zone, when the user can read the calendar. */
   timeZone: string | null;
 }
