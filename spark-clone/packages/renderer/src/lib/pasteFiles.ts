@@ -30,18 +30,27 @@ export function takePastedFiles(
   })();
 }
 
+/**
+ * A dropped, picked or pasted file as an attachment. A file on disk is sent
+ * by path (the sync process streams it at send time), so even a big PDF is
+ * attached at once. Only data with no file behind it (a screenshot on the
+ * clipboard) is read into memory.
+ */
 export function readAttachment(file: File): Promise<OutgoingAttachment> {
+  const base = {
+    filename: file.name,
+    contentType: file.type || 'application/octet-stream',
+    size: file.size,
+  };
+  const path = api.pathForFile?.(file);
+  if (path) return Promise.resolve({ ...base, path });
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
       const dataUrl = reader.result as string;
-      resolve({
-        filename: file.name,
-        contentType: file.type || 'application/octet-stream',
-        dataBase64: dataUrl.slice(dataUrl.indexOf(',') + 1),
-      });
+      resolve({ ...base, dataBase64: dataUrl.slice(dataUrl.indexOf(',') + 1) });
     };
-    reader.onerror = () => reject(reader.error);
+    reader.onerror = () => reject(reader.error ?? new Error('read failed'));
     reader.readAsDataURL(file);
   });
 }

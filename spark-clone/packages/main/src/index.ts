@@ -17,7 +17,7 @@ import {
 } from 'electron';
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { copyFile, readFile, stat } from 'node:fs/promises';
+import { copyFile } from 'node:fs/promises';
 import { basename, join, normalize, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
@@ -80,8 +80,6 @@ import { startActivationTrace, trace, traceWindow } from './debug-activation';
 
 /** Opens the quick-reply notification list from any app. */
 const QUICK_REPLY_SHORTCUT = 'Alt+CommandOrControl+N';
-/** Largest attachment a quick forward carries along (matches common SMTP limits). */
-const FORWARD_ATTACHMENT_MAX = 20 * 1024 * 1024;
 
 // Only an unpackaged build may load a dev-server URL: a packaged app must never
 // trust ELECTRON_RENDERER_URL from the environment (it would grant a remote page
@@ -185,18 +183,6 @@ function resolveAttachmentPath(localPath: string): string | null {
   if (!attachmentsRoot || typeof localPath !== 'string') return null;
   const full = containedPath(attachmentsRoot, localPath);
   return full && existsSync(full) ? full : null;
-}
-
-/** A downloaded attachment as base64, for the quick-reply widget's forward. */
-async function attachmentData(localPath: string): Promise<{ ok: boolean; dataBase64?: string; error?: string }> {
-  const full = resolveAttachmentPath(localPath);
-  if (!full) return { ok: false, error: 'not downloaded' };
-  try {
-    if ((await stat(full)).size > FORWARD_ATTACHMENT_MAX) return { ok: false, error: 'too large' };
-    return { ok: true, dataBase64: (await readFile(full)).toString('base64') };
-  } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
-  }
 }
 
 /** Strip path parts and characters Windows/macOS refuse in a filename. */
@@ -783,9 +769,6 @@ function registerIpc(): void {
     }
     if (channel === 'quick-reply:state') {
       return quickReplyWin().state();
-    }
-    if (channel === 'attachment:data') {
-      return attachmentData((args as { localPath: string }).localPath);
     }
     if (channel === 'clipboard:files') {
       return clipboardFiles();

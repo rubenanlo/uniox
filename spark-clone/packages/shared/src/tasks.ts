@@ -1,9 +1,43 @@
 import type { Address, Category } from './models';
 
+/**
+ * A file to send. Exactly one source is set: a file on disk (`path`), a part
+ * already saved with a stored message (`storedPath`), or the bytes themselves
+ * (`dataBase64`, for pasted images that live nowhere on disk). Files are read
+ * from disk at send time, so big attachments never travel through IPC or the
+ * task queue as text.
+ */
 export interface OutgoingAttachment {
   filename: string;
   contentType: string;
-  dataBase64: string;
+  /** Absolute path of a file on this Mac (dropped, picked or pasted from Finder). */
+  path?: string;
+  /** A stored message's part, relative to the attachments folder (a saved draft's files, a forward). */
+  storedPath?: string;
+  /** The file's bytes, base64, when it has no path on disk. */
+  dataBase64?: string;
+  /** Content-ID of an inline part (e.g. a saved draft's signature image). */
+  cid?: string;
+  /** Size in bytes, for the composer's chips and the size warning. */
+  size?: number;
+}
+
+/** Bytes of one attachment, from its size or its inline data. */
+export function attachmentBytes(a: OutgoingAttachment): number {
+  if (typeof a.size === 'number') return a.size;
+  return a.dataBase64 ? Math.floor(a.dataBase64.length * 0.75) : 0;
+}
+
+/**
+ * Gmail (and most providers) cap a message at about 25 MB as sent, and base64
+ * makes every attachment about 37% bigger on the wire.
+ */
+export const MESSAGE_SIZE_LIMIT = 25_000_000;
+const BASE64_OVERHEAD = 1.37;
+
+/** Roughly how big the message will be once its attachments are encoded. */
+export function encodedAttachmentsSize(list: OutgoingAttachment[]): number {
+  return Math.round(list.reduce((n, a) => n + attachmentBytes(a), 0) * BASE64_OVERHEAD);
 }
 
 export interface OutgoingDraft {
