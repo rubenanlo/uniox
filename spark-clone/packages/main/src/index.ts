@@ -54,6 +54,7 @@ import {
   type SchedulingPresets,
   type Task,
 } from '@app/shared';
+import { clipboardFiles } from './clipboard-files';
 import { AiService } from './ai';
 import { CredentialStore } from './credentials';
 import { DeltaCoalescer } from './delta-coalescer';
@@ -785,6 +786,9 @@ function registerIpc(): void {
     }
     if (channel === 'attachment:data') {
       return attachmentData((args as { localPath: string }).localPath);
+    }
+    if (channel === 'clipboard:files') {
+      return clipboardFiles();
     }
     if (channel === 'composer:window-state') {
       return composerWindows.get(event.sender.id) ?? null;
