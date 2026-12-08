@@ -29,6 +29,7 @@ import {
   startOfWeek,
   timeRange,
 } from "../lib/format";
+import { EditEventSheet } from './EventEdit';
 import { useSwipeStep } from "../lib/gestures";
 import { go, useRoute } from "../lib/router";
 import { useStore } from "../lib/store";
@@ -309,7 +310,6 @@ function EventSheet({
     return (
       <EditEventSheet
         ev={ev}
-        guests={guests}
         onClose={() => setMode("view")}
         onSaved={() => (onChanged(), onClose())}
       />
@@ -494,146 +494,6 @@ function EventSheet({
               {related.subject}”.
             </div>
           </button>
-        )}
-      </div>
-    </Sheet>
-  );
-}
-
-/** Edit an event you organize: title, day, start and length. */
-function EditEventSheet({
-  ev,
-  guests,
-  onClose,
-  onSaved,
-}: {
-  ev: MobileEvent;
-  guests: number;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const { api, showToast } = useStore();
-  const start0 = new Date(ev.startMs);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const [title, setTitle] = useState(ev.title);
-  const [date, setDate] = useState(start0.toLocaleDateString("en-CA"));
-  const [time, setTime] = useState(
-    `${pad(start0.getHours())}:${pad(start0.getMinutes())}`,
-  );
-  const len0 = Math.round((ev.endMs - ev.startMs) / 60_000);
-  const [mins, setMins] = useState(len0);
-  const lengths = [...new Set([30, 60, 90, len0])].sort((a, b) => a - b);
-  const [busy, setBusy] = useState(false);
-  const save = async () => {
-    const startMs = new Date(`${date}T${time}`).getTime();
-    if (Number.isNaN(startMs))
-      return showToast({ text: "Pick a day and time" });
-    const patch: { title?: string; startMs?: number; endMs?: number } = {};
-    const t = title.trim() || ev.title;
-    if (t !== ev.title) patch.title = t;
-    if (startMs !== ev.startMs || mins !== len0) {
-      patch.startMs = startMs;
-      patch.endMs = startMs + mins * 60_000;
-    }
-    if (!Object.keys(patch).length) return onClose();
-    setBusy(true);
-    try {
-      await api.updateEvent(ev.id, patch);
-      showToast({ text: guests ? "Saved. Guests were told." : "Saved" });
-      onSaved();
-    } catch (e) {
-      showToast({ text: (e as Error).message });
-    } finally {
-      setBusy(false);
-    }
-  };
-  const fmtLen = (m: number) =>
-    m < 60
-      ? `${m}m`
-      : m % 60
-        ? `${Math.floor(m / 60)}h${m % 60}`
-        : `${m / 60}h`;
-  return (
-    <Sheet onClose={onClose}>
-      <div style={{ padding: "8px 16px 20px" }}>
-        <div
-          className="row-flex"
-          style={{ justifyContent: "space-between", padding: "0 4px 10px" }}
-        >
-          <button
-            style={{ color: "var(--accent)", fontSize: 17 }}
-            onClick={onClose}
-          >
-            Cancel
-          </button>
-          <b style={{ fontSize: 17 }}>Edit event</b>
-          <button
-            style={{ color: "var(--accent)", fontSize: 17, fontWeight: 600 }}
-            disabled={busy}
-            onClick={() => void save()}
-          >
-            Save
-          </button>
-        </div>
-        <div
-          className="group"
-          style={{ margin: 0, background: "var(--sunken)" }}
-        >
-          <input
-            className="gi"
-            placeholder="Title"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-        </div>
-        <div
-          className="group"
-          style={{ margin: "12px 0 0", background: "var(--sunken)" }}
-        >
-          <label className="gi">
-            Date
-            <input
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              style={{ marginLeft: "auto", textAlign: "right" }}
-            />
-          </label>
-          <label className="gi">
-            Starts
-            <input
-              type="time"
-              value={time}
-              onChange={(e) => setTime(e.target.value)}
-              style={{ marginLeft: "auto", textAlign: "right" }}
-            />
-          </label>
-          <div className="gi">
-            Length
-            <div
-              className="seg"
-              style={{ marginLeft: "auto", width: 48 * lengths.length + 46 }}
-            >
-              {lengths.map((m) => (
-                <button
-                  key={m}
-                  className={mins === m ? "on" : ""}
-                  onClick={() => setMins(m)}
-                >
-                  {fmtLen(m)}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-        {guests > 0 && (
-          <div
-            className="muted"
-            style={{ fontSize: 13, padding: "10px 6px 0" }}
-          >
-            {guests === 1 ? "Your guest gets" : `All ${guests} guests get`}{" "}
-            Google’s update email.
-          </div>
         )}
       </div>
     </Sheet>
