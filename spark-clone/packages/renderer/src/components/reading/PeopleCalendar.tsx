@@ -8,8 +8,10 @@ import {
   type GroupSlot,
   type Participant,
 } from '../../lib/availability';
-import type { Address, PersonFreeBusy } from '@app/shared';
+import type { Address, Calendar, PersonFreeBusy } from '@app/shared';
 import { api } from '../../lib/api';
+import { eventColor, softFill } from '../../lib/agenda';
+import { layoutColumns } from '../../lib/eventLayout';
 import { inviteDescriptionHtml, nextFreeFor } from '../../lib/inviteDraft';
 import { InvitePanel, inviteCalendars, type InviteForm } from './InvitePanel';
 import { cn, hueOf, initials } from '../../lib/utils';
@@ -219,6 +221,14 @@ export function PeopleCalendar({
   );
   const [sending, setSending] = useState(false);
   const [choices, setChoices] = useState<{ id: string; label: string }[]>([]);
+  // Calendar colours, so your own meetings wear the same tint as in Calendar.
+  const [calendars, setCalendars] = useState<Calendar[]>([]);
+  useEffect(() => {
+    void api
+      .query('calendar:list', undefined)
+      .then(setCalendars)
+      .catch(() => {});
+  }, []);
   const inviting = form !== null;
   const page = inviting ? INVITE_PAGE : PAGE;
   const pageRef = useRef(page);
@@ -667,7 +677,13 @@ export function PeopleCalendar({
                 Free for everyone ticked
               </span>
               <span className="flex items-center gap-2">
-                <span className="border-hairline bg-surface/70 h-3 w-3 rounded-[3px] border" />
+                <span
+                  className="h-3 w-3 rounded-[3px]"
+                  style={{
+                    // Meetings wear their calendar's tint: hint at a couple of them.
+                    background: 'linear-gradient(135deg, #e8834a55 50%, #7c5cf055 50%)',
+                  }}
+                />
                 Your meetings
               </span>
               <span className="flex items-center gap-2">
@@ -721,11 +737,20 @@ export function PeopleCalendar({
                   const free = runs(
                     cells.map((c) => (c.ok && !c.past ? (c.inWindow ? 'in' : 'out') : null)),
                   );
-                  const mine = withMe
+                  const inView = (b: { startMs: number; endMs: number }) =>
+                    b.startMs < at(day, rows) && b.endMs > at(day, 0);
+                  // Your own meetings by name; any busy time they don't explain stays "Busy".
+                  const mine = withMe ? layoutColumns((grid.myEvents ?? []).filter(inView)) : [];
+                  const unnamed = withMe
                     ? mergeIntervals(
-                        grid.myBusy.filter(
-                          (b) => b.startMs < at(day, rows) && b.endMs > at(day, 0),
-                        ),
+                        grid.myBusy
+                          .filter(inView)
+                          .filter(
+                            (b) =>
+                              !mine.some(
+                                (m) => m.event.startMs <= b.startMs && m.event.endMs >= b.endMs,
+                              ),
+                          ),
                       )
                     : [];
                   const y = (ms: number) =>
@@ -821,9 +846,9 @@ export function PeopleCalendar({
                             }}
                           />
                         ))}
-                        {mine.map((b) => (
+                        {unnamed.map((b) => (
                           <div
-                            key={b.startMs}
+                            key={`busy-${b.startMs}`}
                             className="border-hairline bg-surface/70 text-ink-muted absolute inset-x-1 overflow-hidden rounded-[7px] border px-2 py-0.5 text-[11px] leading-tight"
                             style={{
                               top: y(b.startMs) + 1,
@@ -833,6 +858,39 @@ export function PeopleCalendar({
                             <span className="text-ink font-medium">Busy</span>
                           </div>
                         ))}
+                        {mine.map(({ event: ev, col, cols }) => {
+                          const h = Math.max(row - 2, y(ev.endMs) - y(ev.startMs) - 2);
+                          const color = eventColor(ev, calendars);
+                          const time = `${hm(ev.startMs)} – ${hm(ev.endMs)}`;
+                          // Room for a second line once the block is about two lines tall.
+                          const tall = h >= 30;
+                          return (
+                            <div
+                              key={`${ev.id}-${ev.startMs}`}
+                              className="bg-surface/80 text-ink absolute overflow-hidden rounded-[7px] px-2 py-0.5 text-[11px] leading-tight"
+                              style={{
+                                top: y(ev.startMs) + 1,
+                                height: h,
+                                left: `calc(${(col / cols) * 100}% + 4px)`,
+                                width: `calc(${100 / cols}% - 8px)`,
+                                // Soft tint of the calendar colour over an opaque base, as in Calendar.
+                                backgroundImage: `linear-gradient(${softFill(color, 26)}, ${softFill(color, 26)})`,
+                              }}
+                            >
+                              {tall ? (
+                                <>
+                                  <div className="truncate font-semibold">{ev.title || 'Busy'}</div>
+                                  <div className="text-ink-faint truncate tabular-nums">{time}</div>
+                                </>
+                              ) : (
+                                <div className="truncate">
+                                  <span className="font-semibold">{ev.title || 'Busy'}</span>
+                                  <span className="text-ink-faint tabular-nums"> · {time}</span>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
                         {cells.map((c, r) => (
                           <div
                             key={r}

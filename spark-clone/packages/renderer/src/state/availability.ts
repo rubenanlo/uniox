@@ -4,6 +4,7 @@ import {
   normalizeAvailability,
   type Address,
   type AvailabilityPrefs,
+  type CalendarEvent,
   type MessageMeta,
   type PersonFreeBusy,
 } from '@app/shared';
@@ -33,6 +34,7 @@ import { stripHtml } from '../lib/assistantContext';
 import { getComposerRecipients, replaceDraftParagraph } from '../lib/composerBridge';
 import { askForZones, loadContactZones, myZone, type ZoneQuestion } from './contactZones';
 import { expandEvent } from '../lib/rrule';
+import { dedupeMirroredEvents } from '../lib/eventDedupe';
 import { isoDay, mentionedMeetingDays } from '../lib/meetingDays';
 import { useAssistant } from './assistant';
 import { useUi } from './store';
@@ -196,6 +198,11 @@ export interface AvailabilityGrid {
   chosenDays: number[];
   /** The user's busy time across own calendars. */
   myBusy: Slot[];
+  /**
+   * The user's own timed meetings behind `myBusy`, so the picker can show
+   * what they are. Mirrored "Busy" copies and same invite twice are dropped.
+   */
+  myEvents: CalendarEvent[];
   startHour: number;
   endHour: number;
   /** Meeting length a single click picks. */
@@ -275,6 +282,9 @@ export async function suggestGroupSlots(
     days: calendarDays,
     chosenDays: named.length ? days : [...days, ...laterDays],
     myBusy: busyIntervals(expanded),
+    myEvents: dedupeMirroredEvents(
+      expanded.filter((e) => !e.allDay && e.transparency !== 'transparent' && e.endMs > e.startMs),
+    ),
     startHour: prefs.startMinutes / 60,
     endHour: prefs.endMinutes / 60,
     durationMin,
