@@ -2,6 +2,8 @@ import type {
   AssistantTurn,
   ComposeDraft,
   FirstRead,
+  GmailDraft,
+  GmailDraftFull,
   MobileAttachment,
   MobileAccount,
   MobileCalendar,
@@ -13,6 +15,8 @@ import type {
   SharedSettings,
 } from './types';
 
+/** Mail folders besides the Inbox (drafts are listed separately). */
+export type Folder = 'pinned' | 'snoozed' | 'done' | 'sent' | 'trash' | 'spam';
 /** A meeting with its name, for Find a time. Title is '' where Google hides it. */
 export type NamedBlock = { startMs: number; endMs: number; title: string };
 export type FreeBusy = {
@@ -53,6 +57,11 @@ export interface UnioxApi {
   syncNow(): Promise<void>;
 
   threads(opts: { accountId?: string; limit?: number }): Promise<MobileThread[]>;
+  /** Threads in a folder other than the Inbox, newest first (Snoozed: soonest back first). */
+  /** Gmail drafts of every account, newest first. */
+  drafts(): Promise<GmailDraft[]>;
+  draft(accountId: string, id: string): Promise<GmailDraftFull>;
+  folder(name: Folder, opts?: { accountId?: string; limit?: number }): Promise<MobileThread[]>;
   thread(id: string): Promise<{ thread: MobileThread; messages: MobileMessage[] }>;
   act(threadId: string, action: ThreadAction): Promise<void>;
   send(draft: ComposeDraft): Promise<void>;

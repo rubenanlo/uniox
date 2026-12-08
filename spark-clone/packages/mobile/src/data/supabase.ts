@@ -4,6 +4,8 @@ import type { FreeBusy, ThreadAction, UnioxApi } from './api';
 import { bodyText } from '../lib/bodyText';
 import {
   DEFAULT_SETTINGS,
+  type GmailDraft,
+  type GmailDraftFull,
   type MobileAccount,
   type MobileEvent,
   type MobileMessage,
@@ -206,6 +208,29 @@ export function supabaseApi(url: string, anonKey: string): UnioxApi {
         .eq('in_inbox', true)
         .order('last_message_at', { ascending: false })
         .limit(limit);
+      if (accountId) q = q.eq('account_id', accountId);
+      const { data, error } = await q;
+      if (error) throw error;
+      return (data as ThreadRow[]).map(toThread);
+    },
+    async drafts() {
+      return await fn<GmailDraft[]>('mail', { action: 'drafts' });
+    },
+    async draft(accountId, id) {
+      return await fn<GmailDraftFull>('mail', { action: 'draft', accountId, draftId: id });
+    },
+    async folder(name, { accountId, limit = 150 } = {}) {
+      let q = sb.from('threads').select('*').limit(limit);
+      if (name === 'pinned') q = q.eq('pinned', true);
+      else if (name === 'snoozed') q = q.not('snooze_until', 'is', null);
+      else if (name === 'sent') q = q.contains('label_ids', ['SENT']);
+      else if (name === 'trash') q = q.contains('label_ids', ['TRASH']);
+      else if (name === 'spam') q = q.contains('label_ids', ['SPAM']);
+      // Done: archived, i.e. out of the inbox and not snoozed, trashed or spam.
+      else q = q.eq('in_inbox', false).is('snooze_until', null).not('label_ids', 'ov', '{TRASH,SPAM}');
+      q = name === 'snoozed'
+        ? q.order('snooze_until', { ascending: true })
+        : q.order('last_message_at', { ascending: false });
       if (accountId) q = q.eq('account_id', accountId);
       const { data, error } = await q;
       if (error) throw error;
