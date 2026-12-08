@@ -16,6 +16,7 @@ import { CalendarsDialog } from './CalendarsDialog';
 import { CalendarSidebar } from './CalendarSidebar';
 import { MonthView } from './MonthView';
 import { RightPane } from './RightPane';
+import { AssistantButton } from '../TopBar';
 import { TimeGrid } from './TimeGrid';
 import { ViewSwitcher } from './ViewSwitcher';
 
@@ -58,6 +59,10 @@ async function bookNextFreeSlot(dayMs = Date.now()) {
 export function CalendarView({ onAddAccount }: { onAddAccount(): void }) {
   const s = useCalendar();
   const { view, anchor } = s;
+
+  // Every visit to the calendar opens with the right pane collapsed (⌘/
+  // brings it back): tuck it away as the view unmounts.
+  useEffect(() => () => useCalendar.getState().collapseRightPane(), []);
 
   // Capture-phase so calendar keys win over KeymapProvider's bubble listener.
   useEffect(() => {
@@ -255,6 +260,9 @@ export function CalendarView({ onAddAccount }: { onAddAccount(): void }) {
               <PanelLeft size={15} />
             </button>
           )}
+          {/* The assistant sits between the sidebar toggle and the month in
+              the grids, and just after the date in Agenda. */}
+          {view !== 'agenda' && <AssistantButton />}
           <h1 className="text-ink text-[19px] font-bold tracking-tight">
             {view === 'agenda'
               ? new Date(anchor).toLocaleDateString(undefined, {
@@ -264,6 +272,7 @@ export function CalendarView({ onAddAccount }: { onAddAccount(): void }) {
                 })
               : viewTitle(anchor)}
           </h1>
+          {view === 'agenda' && <AssistantButton />}
           <div className="ml-auto flex items-center gap-1.5">
             <ViewSwitcher view={view} onChange={s.setView} />
             <button

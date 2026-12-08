@@ -36,13 +36,14 @@ export function RobotIcon({ size = 26 }: { size?: number }) {
  * steps left of the composer dialog so both stay visible). Clicking the orb
  * pins the menu open.
  *
- * Outside the calendar the corner stays empty: the top bar's robot button
- * (next to Compose) is the entry point, and the menu docks just below it.
+ * The corner stays empty: the robot button (next to Compose in the top bar,
+ * beside the title in the calendar header) is the entry point, and the menu
+ * docks just below it.
  */
 export function OrbCorner() {
   const view = useUi((s) => s.view);
-  // The calendar has no top bar, so only there does the orb keep its corner.
-  const docked = view !== 'calendar';
+  // Every view now has a robot button (the calendar's sits in its header).
+  const docked = true;
   const composerOpen = useUi((s) => !!s.composer);
   const selectedThreadId = useUi((s) => s.selectedThreadId);
   const [hovered, setHovered] = useState(false);
@@ -172,12 +173,23 @@ export function OrbCorner() {
   }, [composerOpen, composerExpanded, slot, docked]);
 
   // Docked: hang the menu from the top-bar button, right edges aligned.
-  const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(null);
+  // A button on the left half (the calendar header) hangs it left-aligned
+  // instead, so it never runs off the window.
+  const [anchor, setAnchor] = useState<
+    | { top: number; right: number; left?: undefined }
+    | { top: number; left: number; right?: undefined }
+    | null
+  >(null);
   useLayoutEffect(() => {
     if (!docked || !menuOpen) return;
     const place = () => {
       const r = document.querySelector('[data-assistant-toggle]')?.getBoundingClientRect();
-      setAnchor(r ? { top: r.bottom + 6, right: window.innerWidth - r.right } : null);
+      if (!r) return setAnchor(null);
+      setAnchor(
+        r.left < window.innerWidth / 2
+          ? { top: r.bottom + 6, left: r.left }
+          : { top: r.bottom + 6, right: window.innerWidth - r.right },
+      );
     };
     place();
     window.addEventListener('resize', place);
@@ -257,8 +269,14 @@ export function OrbCorner() {
   if (docked) {
     if (!menuOpen || !anchor) return null;
     return (
-      <div ref={rootRef} className="fixed z-50" style={{ top: anchor.top, right: anchor.right }}>
-        {menu('absolute right-0 top-0 w-72')}
+      <div
+        ref={rootRef}
+        className="fixed z-50"
+        style={{ top: anchor.top, right: anchor.right, left: anchor.left }}
+      >
+        {menu(
+          anchor.left === undefined ? 'absolute right-0 top-0 w-72' : 'absolute left-0 top-0 w-72',
+        )}
       </div>
     );
   }
