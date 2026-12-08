@@ -138,3 +138,16 @@
 .ib-sect-ic.needs { color: var(--accent); }
 .ib-sect-ic.prio { color: var(--violet); }
 .ib-sect-act { margin-left: auto; padding: 6px 0 6px 12px; font-size: 13px; font-weight: 600; color: var(--accent); }
+/* Design B folders: "Inbox ▾" in the eyebrow opens a folder sheet. */
+.ib-folders-btn { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
+.ib-folders-btn b { color: var(--ink); font-weight: 800; }
+.ib-folders-btn:active { opacity: .6; }
+.fs-h { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; padding: 2px 22px 6px; }
+.fs-list { display: flex; flex-direction: column; padding: 0 0 calc(var(--safe-bottom) + 10px); }
+.fs-row { display: flex; align-items: center; gap: 14px; padding: 13px 22px; font-size: 16.5px; color: var(--ink);
+  border-bottom: 1px solid var(--hair); text-align: left; }
+.fs-row:last-child { border-bottom: none; }
+.fs-row svg { color: var(--muted); flex: none; }
+.fs-row.on { color: var(--accent); font-weight: 600; }
+.fs-row.on svg { color: var(--accent); }
+.fs-row .n { margin-left: auto; color: var(--muted); font-size: 15px; font-weight: 400; }

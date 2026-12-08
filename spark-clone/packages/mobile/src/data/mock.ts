@@ -400,7 +400,10 @@ export const mockApi: UnioxApi = {
           if (name === 'pinned') return x.pinned;
           if (name === 'snoozed') return x.snoozeUntil !== null;
           if (name === 'sent')
-            return [x.lastFrom, ...x.participants].some((p) => p?.email === ME.email);
+            return (
+              [x.lastFrom, ...x.participants].some((p) => p?.email === ME.email) ||
+              !!messages[x.id]?.some((m) => m.fromMe)
+            );
           return !x.inInbox && x.snoozeUntil === null;
         })
         .sort((a, b) =>

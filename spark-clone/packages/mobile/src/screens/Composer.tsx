@@ -88,6 +88,37 @@ export function Composer() {
     };
   }, [api, replyId, forward, accounts, q, kept]);
 
+  // A Gmail draft opened from the Drafts folder: its own recipients, subject
+  // and text win over the reply prefill, and sending removes the draft.
+  const draftRef = q.get('draft');
+  const [gmailDraftId, setGmailDraftId] = useState<string | undefined>();
+  useEffect(() => {
+    if (!draftRef || kept) return;
+    const [acct, id] = draftRef.split(':');
+    if (!acct || !id) return;
+    let live = true;
+    // Let the reply prefill land first so the draft's own values replace it.
+    const t = setTimeout(() => {
+      void api
+        .draft(acct, id)
+        .then((d) => {
+          if (!live) return;
+          setGmailDraftId(d.id);
+          setAccountId(d.accountId);
+          setTo(d.to);
+          setCc(d.cc);
+          if (d.cc.length) setCcOpen(true);
+          setSubject(d.subject);
+          bodyRef.current?.setText(d.text.trim());
+        })
+        .catch((e) => live && showToast({ text: (e as Error).message }));
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [api, draftRef, kept, showToast]);
+
   const contextText = () => {
     const last = ctx?.messages[ctx.messages.length - 1];
     return last
@@ -180,6 +211,7 @@ export function Composer() {
         body: body.trim(),
         ...(html ? { html } : {}),
         ...(ctx && !forward ? { threadId: ctx.thread.id } : {}),
+        ...(gmailDraftId ? { gmailDraftId } : {}),
       });
       showToast({
         text: r === 'queued' ? 'No connection. It will send when you are back online' : 'Sent',

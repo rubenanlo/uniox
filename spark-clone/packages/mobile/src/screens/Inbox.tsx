@@ -3,6 +3,7 @@ import {
   Archive,
   Bell,
   Check,
+  ChevronDown,
   ChevronLeft,
   Hourglass,
   Newspaper,
@@ -17,6 +18,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { Address, Category, InviteInfo, MobileAccount, MobileThread } from '../data/types';
 import { InviteRow } from '../components/InviteRow';
 import { ThreadRow } from '../components/ThreadRow';
+import { FOLDERS, FolderList, FolderSheet, type FolderKey } from './Folders';
 import { AskSheet } from '../components/AskSheet';
 import { Avatar, Empty, Spinner, TabBar } from '../components/ui';
 import { displayName, firstName, listTime } from '../lib/format';
@@ -66,6 +68,8 @@ const PER_SECTION = 10;
 export function Inbox() {
   const route = useRoute();
   const bundle = route.query.get('bundle') as Category | null;
+  const folder = route.query.get('folder') as FolderKey | null;
+  if (folder && FOLDERS.some((f) => f.key === folder)) return <FolderList key={folder} folder={folder} />;
   // Separate components: the main Inbox uses hooks the bundle list doesn't, so
   // switching between them inside one component crashed React (blank screen).
   return bundle ? <BundleList key={bundle} bundle={bundle} /> : <InboxMain />;
@@ -106,6 +110,7 @@ function BundleList({ bundle }: { bundle: Category }) {
 }
 
 function InboxMain() {
+  const [foldersOpen, setFoldersOpen] = useState(false);
   const { threads, accounts, loading, refresh, api, settings, act, showToast } = useStore();
   const now = useNow();
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -422,18 +427,29 @@ function InboxMain() {
         </div>
         <div className="ib-head">
           <div className="ib-top">
-            <div className="eyebrow">
-              {new Date(now).toLocaleDateString([], {
-                weekday: 'long',
-                day: 'numeric',
-                month: 'long',
-              })}
-            </div>
+            <button
+              className="eyebrow ib-folders-btn"
+              aria-haspopup="dialog"
+              aria-label="Inbox. Open folders"
+              onClick={() => setFoldersOpen(true)}
+            >
+              <b>Inbox</b>
+              <ChevronDown size={13} aria-hidden="true" />
+              <span aria-hidden="true">
+                ·{' '}
+                {new Date(now).toLocaleDateString([], {
+                  weekday: 'short',
+                  day: 'numeric',
+                  month: 'short',
+                })}
+              </span>
+            </button>
             <button className="ib-orb po" aria-label="Assistant" onClick={() => setAsk(true)}>
               <ParticleOrb size={40} />
             </button>
           </div>
           {sentence}
+          {foldersOpen && <FolderSheet onClose={() => setFoldersOpen(false)} />}
           {pickOpen && (
             <>
               <div className="ib-catch" onClick={closePick} />
