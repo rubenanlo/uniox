@@ -11,6 +11,7 @@ import type {
   MobileMessage,
   MobileThread,
   RsvpAnswer,
+  SearchQuery,
   SearchResults,
   SharedSettings,
 } from './types';
@@ -110,7 +111,11 @@ export interface UnioxApi {
   prioritySenders(): Promise<string[]>;
   setPrioritySender(email: string, priority: boolean): Promise<void>;
 
-  search(query: string): Promise<SearchResults>;
+  /**
+   * Structured search over emails (subject, body, people, file names),
+   * invites and attached files. `limit` caps the emails returned.
+   */
+  search(query: SearchQuery, limit?: number): Promise<SearchResults>;
 
   firstRead(threadId: string): Promise<FirstRead>;
   rewrite(body: string, instruction: string): Promise<string>;

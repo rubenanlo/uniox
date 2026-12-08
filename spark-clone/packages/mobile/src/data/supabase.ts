@@ -3,10 +3,13 @@ import { dedupeMirroredEvents } from '@app/shared';
 import type { FreeBusy, ThreadAction, UnioxApi } from './api';
 import { bodyText } from '../lib/bodyText';
 import {
+  type Address,
   DEFAULT_SETTINGS,
+  type FileHit,
   type GmailDraft,
   type GmailDraftFull,
   type MobileAccount,
+  type MobileAttachment,
   type MobileEvent,
   type MobileMessage,
   type MobileThread,
@@ -325,34 +328,110 @@ export function supabaseApi(url: string, anonKey: string): UnioxApi {
     async createEvent(input) {
       await fn('mail', { action: 'createEvent', ...input });
     },
-    async search(query) {
-      const q = query.trim();
-      if (!q) return { answer: null, threads: [], events: [] };
-      const like = `%${q.replace(/[%_,()*\\]/g, ' ').trim()}%`;
-      const [threads, events, ai] = await Promise.all([
-        sb
-          .from('threads')
-          .select('*')
-          .or(
-            `subject.ilike.${like},snippet.ilike.${like},last_from->>name.ilike.${like},last_from->>email.ilike.${like}`,
-          )
-          .order('last_message_at', { ascending: false })
-          .limit(40),
-        sb
-          .from('events')
-          .select('*')
-          .ilike('title', like)
-          .order('start_ms', { ascending: false })
-          .limit(10),
-        fn<{ answer: string | null }>('ai', { task: 'search', query: q }).catch(() => ({
-          answer: null,
-        })),
-      ]);
-      return {
-        answer: ai.answer,
-        threads: ((threads.data ?? []) as ThreadRow[]).map(toThread),
-        events: dedupeMirroredEvents(((events.data ?? []) as EventRow[]).map(toEvent)),
+    async search(q, limit = 200) {
+      // PostgREST filter values: drop the characters that would break .or().
+      const clean = (v: string) => v.replace(/[%_,()*\\]/g, ' ').trim();
+      const fileQ = q.kind === 'files' ? clean([q.fileName, q.text].join(' ')) : clean(q.fileName);
+      const textQ = q.kind === 'files' ? '' : clean(q.text);
+      const wantEvents =
+        (q.kind === 'anything' || q.kind === 'invites') &&
+        !q.to.trim() &&
+        !q.subject.trim() &&
+        !q.fileName.trim() &&
+        !q.withFiles;
+      type Hit = {
+        id: string;
+        thread_id: string;
+        account_id: string;
+        date: number;
+        from_addr: Address | null;
+        attachments: MobileAttachment[] | null;
+        subject: string;
       };
+      const mailHits = async (): Promise<Hit[]> => {
+        const { data, error } = await sb.rpc('search_messages', {
+          q: textQ || null,
+          from_q: clean(q.from) || null,
+          to_q: clean(q.to) || null,
+          subject_q: clean(q.subject) || null,
+          file_q: fileQ || null,
+          with_files: q.withFiles || q.kind === 'files',
+          invites_only: q.kind === 'invites',
+          lim: Math.min(500, limit * 3),
+        });
+        if (error) {
+          // Server without the search function yet: thread-level words only.
+          if (!textQ || q.from || q.to || q.subject || fileQ || q.withFiles) throw error;
+          const like = `%${textQ}%`;
+          const { data: rows } = await sb
+            .from('threads')
+            .select('*')
+            .or(
+              `subject.ilike.${like},snippet.ilike.${like},last_from->>name.ilike.${like},last_from->>email.ilike.${like}`,
+            )
+            .order('last_message_at', { ascending: false })
+            .limit(limit);
+          return ((rows ?? []) as ThreadRow[]).map((r) => {
+            const t = toThread(r);
+            return {
+              id: t.id,
+              thread_id: t.id,
+              account_id: t.accountId,
+              date: t.lastMessageAt,
+              from_addr: t.lastFrom,
+              attachments: [],
+              subject: t.subject,
+            };
+          });
+        }
+        return (data ?? []) as Hit[];
+      };
+      const fromLike = clean(q.from);
+      const [hits, events] = await Promise.all([
+        mailHits(),
+        wantEvents
+          ? (async () => {
+              let req = sb.from('events').select('*');
+              if (textQ) req = req.ilike('title', `%${textQ}%`);
+              if (fromLike)
+                req = req.or(
+                  `organizer->>name.ilike.%${fromLike}%,organizer->>email.ilike.%${fromLike}%`,
+                );
+              const { data } = await req.order('start_ms', { ascending: false }).limit(20);
+              return dedupeMirroredEvents(((data ?? []) as EventRow[]).map(toEvent));
+            })()
+          : Promise.resolve([] as MobileEvent[]),
+      ]);
+      // One row per thread, newest hit first.
+      const order: string[] = [];
+      for (const h of hits) if (!order.includes(h.thread_id)) order.push(h.thread_id);
+      const ids = order.slice(0, limit);
+      let threads: MobileThread[] = [];
+      if (q.kind !== 'files' && ids.length) {
+        const { data } = await sb.from('threads').select('*').in('id', ids);
+        const byId = new Map(((data ?? []) as ThreadRow[]).map((r) => [r.id, toThread(r)]));
+        threads = ids.map((id) => byId.get(id)).filter((t): t is MobileThread => !!t);
+      }
+      const fileNeedle = (fileQ || textQ).toLowerCase();
+      const files: FileHit[] =
+        q.kind === 'emails'
+          ? []
+          : hits.flatMap((h) =>
+              (h.attachments ?? [])
+                .filter((a) => !fileNeedle || a.filename.toLowerCase().includes(fileNeedle))
+                .map((attachment) => ({
+                  messageId: h.id,
+                  threadId: h.thread_id,
+                  accountId: h.account_id,
+                  subject: h.subject,
+                  from: h.from_addr,
+                  date: h.date,
+                  attachment,
+                })),
+            );
+      // Files only show when the search is about files.
+      const fileAsked = q.kind === 'files' || !!fileQ || !!textQ;
+      return { threads, events, files: fileAsked ? files.slice(0, 50) : [] };
     },
     firstRead: (threadId) => fn('ai', { task: 'firstRead', threadId }),
     async rewrite(body, instruction) {

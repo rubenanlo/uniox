@@ -3,6 +3,8 @@ import type { AiKeyStatus, NamedBlock, ThreadAction, UnioxApi } from './api';
 import {
   type Address,
   DEFAULT_SETTINGS,
+  type FileHit,
+  type MobileAttachment,
   type MobileAccount,
   type MobileEvent,
   type MobileMessage,
@@ -71,6 +73,46 @@ function t(
     ...partial,
   };
 }
+
+/** Files carried by demo threads, for file search. */
+const MOCK_FILES: Record<string, MobileAttachment[]> = {
+  t1: [
+    {
+      id: 'f0',
+      filename: 'PR04782 approval.pdf',
+      contentType: 'application/pdf',
+      size: 212_000,
+    },
+  ],
+  t2: [
+    {
+      id: 'f9',
+      filename: 'SDG Index 2027 freeze dates.xlsx',
+      contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      size: 48_200,
+    },
+  ],
+  t4: [
+    {
+      id: 'f1',
+      filename: 'Country profiles 2026 – final.pdf',
+      contentType: 'application/pdf',
+      size: 4_404_019,
+    },
+    {
+      id: 'f2',
+      filename: 'Kenya dashboard.png',
+      contentType: 'image/png',
+      size: 880_640,
+    },
+    {
+      id: 'f3',
+      filename: 'Profiles data.xlsx',
+      contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      size: 1_153_434,
+    },
+  ],
+};
 
 /** Demo threads moved to Trash, for the Trash folder. */
 const trashed = new Set<string>();
@@ -434,14 +476,7 @@ export const mockApi: UnioxApi = {
       {
         ...msg(`${id}-m`, id, thread.lastFrom ?? ME, thread.snippet, thread.lastMessageAt),
         // The sign-off email carries files, to show attachments in the demo.
-        attachments:
-          id === 't4'
-            ? [
-                { id: 'f1', filename: 'Country profiles 2026 – final.pdf', contentType: 'application/pdf', size: 4_404_019 },
-                { id: 'f2', filename: 'Kenya dashboard.png', contentType: 'image/png', size: 880_640 },
-                { id: 'f3', filename: 'Profiles data.xlsx', contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', size: 1_153_434 },
-              ]
-            : [],
+        attachments: MOCK_FILES[id] ?? [],
       },
     ];
     return delay({ thread, messages: list });
@@ -553,19 +588,59 @@ export const mockApi: UnioxApi = {
     );
     emit();
   },
-  async search(q) {
-    const needle = q.toLowerCase();
-    const hit = (s: string) => s.toLowerCase().includes(needle);
+  async search(q, limit = 200) {
+    const has = (hay: string | undefined | null, needle: string) =>
+      !needle.trim() || (hay ?? '').toLowerCase().includes(needle.trim().toLowerCase());
+    const who = (a: Address | null | undefined, needle: string) =>
+      !!a && (has(a.name, needle) || has(a.email, needle));
+    const filesOf = (id: string) => MOCK_FILES[id] ?? [];
+    const fileQ = q.kind === 'files' ? [q.fileName, q.text].filter(Boolean).join(' ') : q.fileName;
+    const textQ = q.kind === 'files' ? '' : q.text;
+    const mail = threads
+      .filter((x) => !trashed.has(x.id))
+      .filter(
+        (x) =>
+          (!textQ.trim() ||
+            has(x.subject, textQ) ||
+            has(x.snippet, textQ) ||
+            who(x.lastFrom, textQ) ||
+            filesOf(x.id).some((f) => has(f.filename, textQ))) &&
+          (!q.from.trim() || who(x.lastFrom, q.from)) &&
+          (!q.to.trim() || x.participants.some((a) => who(a, q.to)) || who(ME, q.to)) &&
+          has(x.subject, q.subject) &&
+          (!fileQ.trim() || filesOf(x.id).some((f) => has(f.filename, fileQ))) &&
+          (!q.withFiles || x.hasAttachments || filesOf(x.id).length > 0) &&
+          (q.kind !== 'invites' ||
+            !!messages[x.id]?.some((m) => m.invite) ||
+            x.subject.startsWith('Invitation')),
+      )
+      .sort((a, b) => b.lastMessageAt - a.lastMessageAt);
+    const invites =
+      q.kind === 'emails' || q.kind === 'files' || q.to || q.subject || q.fileName || q.withFiles
+        ? []
+        : eventsAround()
+            .filter((e) => has(e.title, q.text) && (!q.from.trim() || who(e.organizer, q.from)))
+            .filter((e, i, all) => all.findIndex((o) => o.title === e.title) === i);
+    const files: FileHit[] =
+      q.kind === 'emails' || q.kind === 'invites'
+        ? []
+        : mail.flatMap((x) =>
+            filesOf(x.id)
+              .filter((f) => has(f.filename, fileQ || (q.kind === 'files' ? '' : textQ)))
+              .map((attachment) => ({
+                messageId: `${x.id}-m`,
+                threadId: x.id,
+                accountId: x.accountId,
+                subject: x.subject,
+                from: x.lastFrom,
+                date: x.lastMessageAt,
+                attachment,
+              })),
+          );
     return delay({
-      answer: needle.includes('freeze')
-        ? 'The SDG Index 2027 data freeze is now Thursday, Dec 4 (moved by Helen on Nov 12).'
-        : null,
-      threads: threads.filter(
-        (x) => hit(x.subject) || hit(x.snippet) || hit(x.lastFrom?.name ?? ''),
-      ),
-      events: eventsAround()
-        .filter((e) => hit(e.title))
-        .filter((e, i, all) => all.findIndex((o) => o.title === e.title) === i),
+      threads: mail.slice(0, limit),
+      events: q.kind === 'anything' || q.kind === 'invites' ? invites : [],
+      files,
     });
   },
   firstRead: (threadId) =>

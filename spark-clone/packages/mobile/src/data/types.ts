@@ -167,10 +167,45 @@ export const DEFAULT_SETTINGS: SharedSettings = {
   signatures: {},
 };
 
+/** What the search sentence asks for. Empty strings mean "any". */
+export type SearchKind = 'anything' | 'emails' | 'invites' | 'files';
+export interface SearchQuery {
+  kind: SearchKind;
+  /** The free words ("about …"). For kind 'files' they match file names. */
+  text: string;
+  from: string;
+  to: string;
+  subject: string;
+  /** "where the file name is …" */
+  fileName: string;
+  withFiles: boolean;
+}
+export const EMPTY_SEARCH: SearchQuery = {
+  kind: 'anything',
+  text: '',
+  from: '',
+  to: '',
+  subject: '',
+  fileName: '',
+  withFiles: false,
+};
+
+/** One attached file that matched, with the email that carries it. */
+export interface FileHit {
+  messageId: string;
+  threadId: string;
+  accountId: string;
+  subject: string;
+  from: Address | null;
+  date: number;
+  attachment: MobileAttachment;
+}
+
 export interface SearchResults {
-  answer: string | null;
+  /** Emails, newest first: one row per thread. */
   threads: MobileThread[];
   events: MobileEvent[];
+  files: FileHit[];
 }
 
 /** A Gmail draft, as the Drafts folder lists it. */

@@ -3,6 +3,7 @@ import { Calendar, Home, Inbox, PenLine, Plus, Search, Sparkles, X } from 'lucid
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
 import { avatarColor, clock12, initials } from '../lib/format';
 import { go } from '../lib/router';
+import { openSearch } from '../lib/search';
 import { useStore } from '../lib/store';
 
 export function Avatar({ who, size = 40 }: { who: Address | null | undefined; size?: number }) {
@@ -70,7 +71,9 @@ export function TabBar({ on, fab = 'compose' }: { on: Tab; fab?: 'compose' | 'ev
   ];
   const goTo = (path: string) => {
     setOpen(false);
-    go(path);
+    // Search opens as a modal over this screen, not as a page.
+    if (path === 'search') openSearch();
+    else go(path);
   };
   const lift = (dy: number) => {
     if (handleRef.current)
