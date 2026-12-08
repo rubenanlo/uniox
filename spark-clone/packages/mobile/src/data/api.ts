@@ -12,6 +12,14 @@ import type {
   SharedSettings,
 } from './types';
 
+/** A meeting with its name, for Find a time. Title is '' where Google hides it. */
+export type NamedBlock = { startMs: number; endMs: number; title: string };
+export type FreeBusy = {
+  me: string;
+  busy: Record<string, { startMs: number; endMs: number }[] | null>;
+  events?: Record<string, NamedBlock[]>;
+};
+
 export interface AiKeyStatus {
   set: boolean;
   hint?: string;
@@ -52,13 +60,12 @@ export interface UnioxApi {
   rsvp(eventId: string, accountId: string, answer: RsvpAnswer): Promise<void>;
   /** Propose a new time to the organizer (iTIP COUNTER, like Gmail). */
   proposeTime(eventId: string, startMs: number, endMs: number, label: string): Promise<void>;
-  /** Busy blocks per email (null = not visible to you); `me` is your own address. */
-  freeBusy(
-    accountId: string,
-    emails: string[],
-    fromMs: number,
-    toMs: number,
-  ): Promise<{ me: string; busy: Record<string, { startMs: number; endMs: number }[] | null> }>;
+  /**
+   * Busy blocks per email (null = not visible to you); `me` is your own address.
+   * `events` names the meetings where Google shares details: always yours, and
+   * a colleague's when their calendar shares event details with you.
+   */
+  freeBusy(accountId: string, emails: string[], fromMs: number, toMs: number): Promise<FreeBusy>;
   /** The calendars of each account you can write to (e.g. a "Family" calendar next to the main one). */
   calendars(): Promise<MobileCalendar[]>;
   createEvent(input: {

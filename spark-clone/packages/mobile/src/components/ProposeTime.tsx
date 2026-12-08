@@ -1,4 +1,6 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import type { FreeBusy } from '../data/api';
+import { titleFor } from './InvitePeople';
 import { type PointerEvent as RPointerEvent, useEffect, useMemo, useRef, useState } from 'react';
 import type { InviteInfo } from '../data/types';
 import { addDays, firstName, startOfDay, startOfWeek } from '../lib/format';
@@ -12,7 +14,6 @@ const H1 = 19; // last hour shown (exclusive)
 const PX = 44; // pixels per hour
 const WORK0 = 9;
 const WORK1 = 18;
-type Block = { startMs: number; endMs: number };
 
 const hourLabel = (h: number) => {
   const hh = Math.floor(h);
@@ -57,9 +58,7 @@ export function ProposeTime({
   const [day, setDay] = useState(firstWorkday);
   const [anim, setAnim] = useState('');
   const [pick, setPick] = useState<number | null>(null); // start hour on `day`
-  const [busy, setBusy] = useState<{ me: string; busy: Record<string, Block[] | null> } | null>(
-    null,
-  );
+  const [busy, setBusy] = useState<FreeBusy | null>(null);
   const [sending, setSending] = useState(false);
   const week = startOfWeek(day);
 
@@ -102,18 +101,20 @@ export function ProposeTime({
   // Busy blocks on this day, merged, labelled with who is busy.
   const dayBusy = useMemo(() => {
     if (!busy) return [];
-    const out: { a: number; b: number; who: string[] }[] = [];
+    const out: { a: number; b: number; who: string[]; titles: string[] }[] = [];
     for (const [email, blocks] of Object.entries(busy.busy)) {
       for (const bl of blocks ?? []) {
         const a = Math.max(H0, hourOf(day, bl.startMs));
         const b = Math.min(H1, hourOf(day, bl.endMs));
         if (b <= a) continue;
+        const title = titleFor(busy, email, bl);
         const hit = out.find((o) => a < o.b && b > o.a);
         if (hit) {
           hit.a = Math.min(hit.a, a);
           hit.b = Math.max(hit.b, b);
           if (!hit.who.includes(nameOf(email))) hit.who.push(nameOf(email));
-        } else out.push({ a, b, who: [nameOf(email)] });
+          if (title && !hit.titles.includes(title)) hit.titles.push(title);
+        } else out.push({ a, b, who: [nameOf(email)], titles: title ? [title] : [] });
       }
     }
     return out.sort((x, y) => x.a - y.a);
@@ -294,7 +295,11 @@ export function ProposeTime({
                 className="pc-busy"
                 style={{ top: (b.a - H0) * PX + 2, height: Math.max(20, (b.b - b.a) * PX - 4) }}
               >
-                Busy
+                {b.titles.length
+                  ? b.titles.length > 1
+                    ? `${b.titles[0]} +${b.titles.length - 1}`
+                    : b.titles[0]
+                  : 'Busy'}
                 {b.b - b.a >= 0.75 ? (
                   <span>
                     {b.who.join(' and ')} · {hourLabel(b.a)}
