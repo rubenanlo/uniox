@@ -843,7 +843,7 @@ function PriorityBolt({ who }: { who: Address }) {
       aria-label={on ? `${name} is Priority. Remove` : `Make ${name} Priority`}
       onClick={() => void setPriority(who, !on)}
     >
-      <Zap size={15} strokeWidth={2.4} fill={on ? 'currentColor' : 'none'} />
+      <Zap size={11} strokeWidth={2.4} fill={on ? 'currentColor' : 'none'} />
     </button>
   );
 }
