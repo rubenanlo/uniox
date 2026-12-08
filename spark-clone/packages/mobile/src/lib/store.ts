@@ -148,7 +148,12 @@ export const useStore = create<State>((set, get) => ({
 
   async send(draft) {
     const { api } = get();
+    // Files can't wait in the offline outbox, so a message with files only goes out online.
+    const noQueue = () => {
+      throw new Error('No connection. Messages with files send once you are back online');
+    };
     if (!navigator.onLine) {
+      if (draft.files?.length) noQueue();
       enqueue(draft);
       set({ queued: outbox().length });
       return 'queued';
@@ -158,6 +163,7 @@ export const useStore = create<State>((set, get) => ({
       return 'sent';
     } catch (e) {
       if (isNetworkError(e)) {
+        if (draft.files?.length) noQueue();
         enqueue(draft);
         set({ queued: outbox().length });
         return 'queued';

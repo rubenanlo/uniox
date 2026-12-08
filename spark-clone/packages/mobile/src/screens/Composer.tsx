@@ -1,4 +1,5 @@
 import type { Address } from '@app/shared';
+import { filesTooBig, OutFiles, useFilePick } from '../components/Files';
 import { ArrowUp, CalendarClock, ChevronDown, Mic, Paperclip, X } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { MobileMessage, MobileThread } from '../data/types';
@@ -47,6 +48,7 @@ export function Composer() {
   const [html, setHtml] = useState<string | undefined>(kept?.html);
   const [initialHtml] = useState(() => kept?.html ?? (body ? textToHtml(body) : undefined));
   const [busy, setBusy] = useState(false);
+  const pick = useFilePick();
   const [aiOpen, setAiOpen] = useState(q.has('ai') || q.has('ask'));
   const [aiBusy, setAiBusy] = useState(false);
   const [instruction, setInstruction] = useState('');
@@ -197,7 +199,11 @@ export function Composer() {
     showToast({ text: 'Draft kept. Open Write to come back to it' });
     go(path);
   };
-  const canSend = recipients.length > 0 && body.trim().length > 0 && !!accountId;
+  const canSend =
+    recipients.length > 0 &&
+    (body.trim().length > 0 || pick.files.length > 0) &&
+    !!accountId &&
+    !filesTooBig(pick.files);
 
   const doSend = async () => {
     setBusy(true);
@@ -212,6 +218,7 @@ export function Composer() {
         ...(html ? { html } : {}),
         ...(ctx && !forward ? { threadId: ctx.thread.id } : {}),
         ...(gmailDraftId ? { gmailDraftId } : {}),
+        ...(pick.files.length ? { files: pick.files } : {}),
       });
       showToast({
         text: r === 'queued' ? 'No connection. It will send when you are back online' : 'Sent',
@@ -404,13 +411,20 @@ export function Composer() {
           </div>
         )}
 
+        {pick.input}
+        {pick.files.length > 0 && (
+          <div className="cmp-files">
+            <OutFiles files={pick.files} onRemove={pick.remove} />
+          </div>
+        )}
         <div className="cmp-bar">
           <button
-            className="cmp-tool"
-            aria-label="Attach (coming soon)"
-            onClick={() => showToast({ text: 'Attachments from the phone are coming next' })}
+            className={`cmp-tool${pick.files.length ? ' has' : ''}`}
+            aria-label={pick.files.length ? `Attach more files (${pick.files.length} attached)` : 'Attach files'}
+            onClick={pick.pick}
           >
             <Paperclip size={18} />
+            {pick.files.length > 0 && <span className="count">{pick.files.length}</span>}
           </button>
           <button
             className="cmp-tool"

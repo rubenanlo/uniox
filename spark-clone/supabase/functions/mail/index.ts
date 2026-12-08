@@ -1,6 +1,6 @@
 import { admin, callerId } from '../_shared/db.ts';
-import { json, preflight } from '../_shared/cors.ts';
-import { type Addr, accessToken, buildMime, CAL, encodeB64Url, GMAIL, type GmailMessage, gfetch, parseMessage } from '../_shared/google.ts';
+import { cors, json, preflight } from '../_shared/cors.ts';
+import { type Addr, accessToken, buildMime, CAL, encodeB64Url, GMAIL, GMAIL_UPLOAD, type GmailMessage, gfetch, parseMessage } from '../_shared/google.ts';
 import { type AccountRow, syncCalendar, syncThread } from '../_shared/mailsync.ts';
 
 type Body =
@@ -8,7 +8,8 @@ type Body =
   | { action: 'read'; threadId: string; read: boolean }
   | { action: 'pin'; threadId: string; pinned: boolean }
   | { action: 'snooze'; threadId: string; until: number }
-  | { action: 'send'; accountId: string; to: Addr[]; cc: Addr[]; bcc?: Addr[]; subject: string; body: string; html?: string; threadId?: string; inReplyToMessageId?: string; gmailDraftId?: string }
+  | { action: 'send'; accountId: string; to: Addr[]; cc: Addr[]; bcc?: Addr[]; subject: string; body: string; html?: string; threadId?: string; inReplyToMessageId?: string; attachments?: OutFile[]; gmailDraftId?: string }
+  | { action: 'attachment'; messageId: string; attachmentId: string }
   | { action: 'rsvp'; eventId: string; answer: 'accepted' | 'tentative' | 'declined' }
   | { action: 'propose'; eventId: string; startMs: number; endMs: number; note?: string; label?: string }
   | { action: 'freebusy'; accountId: string; emails: string[]; fromMs: number; toMs: number }
@@ -16,6 +17,13 @@ type Body =
   | { action: 'drafts' }
   | { action: 'draft'; accountId: string; draftId: string }
   | { action: 'createEvent'; accountId: string; calendarId?: string; title: string; startMs: number; endMs: number; addMeet: boolean; attendees?: { email: string; name?: string }[] };
+
+/** A file the phone uploaded to the private `outgoing` bucket before sending. */
+type OutFile = { path: string; filename: string; contentType: string };
+
+/** Gmail's limit for a whole message is 25 MB; base64 makes files about a third bigger. */
+const MAX_FILES_BYTES = 25 * 1024 * 1024;
+const OUT_BUCKET = 'outgoing';
 
 /** Mail and calendar writes for the phone. Every call acts on the caller's own data. */
 Deno.serve(async (req) => {
@@ -99,7 +107,21 @@ Deno.serve(async (req) => {
         }
         const { data: s } = await db.from('settings').select('data').eq('user_id', userId).maybeSingle();
         const sig = (s?.data as { signatures?: Record<string, string> } | undefined)?.signatures?.[acct.email];
+        // Files were uploaded under the caller's own folder; read them back here.
+        const outFiles = (b.attachments ?? []).slice(0, 20);
+        const files: { filename: string; contentType: string; data: Uint8Array }[] = [];
+        let total = 0;
+        for (const f of outFiles) {
+          if (!f.path.startsWith(`${userId}/`) || f.path.includes('..')) throw new Error('bad attachment path');
+          const { data: blob, error } = await db.storage.from(OUT_BUCKET).download(f.path);
+          if (error || !blob) throw new Error(`attachment missing: ${f.filename}`);
+          const data = new Uint8Array(await blob.arrayBuffer());
+          total += data.length;
+          if (total > MAX_FILES_BYTES) throw new Error('Attachments are over Gmail’s 25 MB limit');
+          files.push({ filename: f.filename || 'file', contentType: f.contentType, data });
+        }
         const mime = buildMime({
+          attachments: files,
           from: { email: acct.email, name: acct.display_name || undefined },
           to: b.to,
           cc: b.cc,
@@ -111,10 +133,24 @@ Deno.serve(async (req) => {
           inReplyTo,
           references,
         });
-        const sent = await gfetch<{ threadId: string }>(token, `${GMAIL}/messages/send`, {
-          method: 'POST',
-          body: JSON.stringify({ raw: encodeB64Url(mime), ...(gmailThreadId ? { threadId: gmailThreadId } : {}) }),
-        });
+        let sent: { threadId: string };
+        if (files.length) {
+          // Big messages go through Gmail's upload endpoint (35 MB) rather than the JSON one (5 MB).
+          const q = gmailThreadId ? `&threadId=${encodeURIComponent(gmailThreadId)}` : '';
+          const res = await fetch(`${GMAIL_UPLOAD}/messages/send?uploadType=media${q}`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'message/rfc822' },
+            body: mime,
+          });
+          if (!res.ok) throw new Error(`send: ${res.status} ${await res.text()}`);
+          sent = (await res.json()) as { threadId: string };
+        } else {
+          sent = await gfetch<{ threadId: string }>(token, `${GMAIL}/messages/send`, {
+            method: 'POST',
+            body: JSON.stringify({ raw: encodeB64Url(mime), ...(gmailThreadId ? { threadId: gmailThreadId } : {}) }),
+          });
+        }
+        if (outFiles.length) await db.storage.from(OUT_BUCKET).remove(outFiles.map((f) => f.path));
         // Sent from a Gmail draft: the draft is done, so remove it (best effort).
         if (b.gmailDraftId) {
           await fetch(`${GMAIL}/drafts/${encodeURIComponent(b.gmailDraftId)}`, {
@@ -124,6 +160,34 @@ Deno.serve(async (req) => {
         }
         await syncThread(db, token, acct, sent.threadId);
         return json({ ok: true });
+      }
+
+      case 'attachment': {
+        // One received file, streamed back as its own bytes for the viewer / share sheet.
+        const { data: m } = await db
+          .from('messages')
+          .select('id, account_id, gmail_id, attachments')
+          .eq('id', b.messageId)
+          .eq('user_id', userId)
+          .single();
+        if (!m) throw new Error('message not found');
+        const att = ((m.attachments ?? []) as { id: string; filename: string; contentType: string }[]).find(
+          (a) => a.id === b.attachmentId,
+        );
+        if (!att) throw new Error('attachment not found');
+        const token = await accessToken(db, m.account_id);
+        const got = await gfetch<{ data?: string }>(token, `${GMAIL}/messages/${m.gmail_id}/attachments/${att.id}`);
+        if (!got.data) throw new Error('empty attachment');
+        const bin = atob(got.data.replace(/-/g, '+').replace(/_/g, '/'));
+        const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+        return new Response(bytes, {
+          headers: {
+            ...cors,
+            'Content-Type': att.contentType || 'application/octet-stream',
+            'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(att.filename)}`,
+            'Cache-Control': 'private, max-age=300',
+          },
+        });
       }
 
       case 'rsvp': {
@@ -246,12 +310,21 @@ Deno.serve(async (req) => {
             }),
           },
         );
+        const me = acct.email.toLowerCase();
         const out: Record<string, { startMs: number; endMs: number }[] | null> = {};
         for (const e of emails) {
-          const c = r.calendars[e === acct.email.toLowerCase() ? 'primary' : e];
+          const c = r.calendars[e === me ? 'primary' : e];
           out[e] = !c || c.errors?.length ? null : (c.busy ?? []).map((x) => ({ startMs: Date.parse(x.start), endMs: Date.parse(x.end) }));
         }
-        return json({ me: acct.email.toLowerCase(), busy: out });
+        // Name the meetings where we can: always yours, and a colleague's when
+        // they share event details (same as the Mac's Find a time, PR 159).
+        const seen = emails.filter((e) => out[e]);
+        const named = await Promise.all(seen.map((e) => personEvents(token, e === me ? 'primary' : e, e, b.fromMs, b.toMs)));
+        const events: Record<string, { startMs: number; endMs: number; title: string }[]> = {};
+        seen.forEach((e, i) => {
+          if (named[i]) events[e] = named[i]!;
+        });
+        return json({ me, busy: out, events });
       }
 
       case 'drafts': {
@@ -356,3 +429,50 @@ Deno.serve(async (req) => {
     return json({ error: (e as Error).message }, 500);
   }
 });
+
+/**
+ * A person's timed meetings in [fromMs, toMs) from their primary calendar, or
+ * null when Google refuses (no access to event details). Free, cancelled and
+ * declined events are left out, matching what free/busy counts. Title is ''
+ * where Google hides it (private events).
+ */
+async function personEvents(
+  token: string,
+  calendarId: string,
+  email: string,
+  fromMs: number,
+  toMs: number,
+): Promise<{ startMs: number; endMs: number; title: string }[] | null> {
+  type Item = {
+    status?: string;
+    summary?: string;
+    transparency?: string;
+    start?: { dateTime?: string };
+    end?: { dateTime?: string };
+    attendees?: { email?: string; responseStatus?: string }[];
+  };
+  try {
+    const q = new URLSearchParams({
+      singleEvents: 'true',
+      orderBy: 'startTime',
+      maxResults: '250',
+      timeMin: new Date(fromMs).toISOString(),
+      timeMax: new Date(toMs).toISOString(),
+      fields: 'items(status,summary,start,end,transparency,attendees(email,responseStatus))',
+    });
+    const r = await gfetch<{ items?: Item[] }>(token, `${CAL}/calendars/${encodeURIComponent(calendarId)}/events?${q}`);
+    return (r.items ?? [])
+      .filter(
+        (i) =>
+          i.status !== 'cancelled' &&
+          i.transparency !== 'transparent' &&
+          !!i.start?.dateTime &&
+          !!i.end?.dateTime &&
+          !i.attendees?.some((a) => a.email?.toLowerCase() === email && a.responseStatus === 'declined'),
+      )
+      .map((i) => ({ startMs: Date.parse(i.start!.dateTime!), endMs: Date.parse(i.end!.dateTime!), title: (i.summary ?? '').trim() }))
+      .filter((e) => e.endMs > e.startMs);
+  } catch {
+    return null;
+  }
+}
