@@ -1,10 +1,17 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { AiChunk, DeltaEvent, RendererApi } from '@app/shared';
 
 const { isPackaged } = ipcRenderer.sendSync('app-meta') as { isPackaged: boolean };
 
 const api: RendererApi = {
   isPackaged,
+  pathForFile: (file) => {
+    try {
+      return webUtils.getPathForFile(file) || null;
+    } catch {
+      return null;
+    }
+  },
   query: (channel, args) => ipcRenderer.invoke('query', channel, args),
   command: (channel, args) => ipcRenderer.invoke('command', channel, args),
   onDelta: (cb) => {

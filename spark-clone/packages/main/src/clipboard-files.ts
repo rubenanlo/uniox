@@ -1,5 +1,5 @@
 import { clipboard } from 'electron';
-import { readFile, stat } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import { basename, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { OutgoingAttachment } from '@app/shared';
@@ -96,13 +96,17 @@ export function clipboardFilePaths(): string[] {
   return [...new Set(paths)];
 }
 
-/** Copied files as attachments; folders and unreadable items are skipped. */
+/**
+ * Copied files as attachments; folders and unreadable items are skipped. Only
+ * the path travels: the file is read from disk when the email is sent.
+ */
 export async function clipboardFiles(): Promise<{ files: OutgoingAttachment[]; skipped: number }> {
   const files: OutgoingAttachment[] = [];
   let skipped = 0;
   for (const path of clipboardFilePaths()) {
     try {
-      if (!(await stat(path)).isFile()) {
+      const info = await stat(path);
+      if (!info.isFile()) {
         skipped += 1;
         continue;
       }
@@ -110,7 +114,8 @@ export async function clipboardFiles(): Promise<{ files: OutgoingAttachment[]; s
       files.push({
         filename,
         contentType: contentTypeFor(filename),
-        dataBase64: (await readFile(path)).toString('base64'),
+        path,
+        size: info.size,
       });
     } catch {
       skipped += 1;

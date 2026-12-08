@@ -50,11 +50,6 @@ export interface Queries {
   'invite:get': { args: { messageId: string }; result: InviteInfo | null };
   /** The quick-reply overlay's notifications and what it is showing (main process). */
   'quick-reply:state': { args: undefined; result: QuickReplyState };
-  /** A downloaded attachment's bytes, so a quick forward can carry the original files. */
-  'attachment:data': {
-    args: { localPath: string };
-    result: { ok: boolean; dataBase64?: string; error?: string };
-  };
   /**
    * Files copied in Finder, read from the system clipboard (all of them: the
    * paste event only exposes the first). Folders are skipped and counted.
@@ -465,6 +460,8 @@ export interface RendererApi {
   onAppRefresh(cb: () => void): () => void;
   /** True for the installed .app / .dmg build (not pnpm dev). */
   isPackaged: boolean;
+  /** Where a dropped or picked file lives on disk; null for pasted data with no file behind it. */
+  pathForFile(file: File): string | null;
 }
 
 /** Messages between main and the sync utility process. */

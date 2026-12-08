@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
+import { stat } from 'node:fs/promises';
+import { isAbsolute, relative, resolve } from 'node:path';
 import MailComposer from 'nodemailer/lib/mail-composer';
 import nodemailer from 'nodemailer';
 import type { MailDb } from '@app/db';
-import type { Account, Address, OutgoingDraft } from '@app/shared';
+import type { Account, Address, OutgoingAttachment, OutgoingDraft } from '@app/shared';
 
 const DATA_IMG =
   /(<img\b[^>]*?\bsrc\s*=\s*)(["'])data:(image\/[a-z0-9.+-]+);base64,([a-z0-9+/=\s]+)\2/gi;
@@ -86,10 +88,49 @@ export function draftThreading(
   return { inReplyTo: hit.message_id_hdr, references: [...prior, hit.message_id_hdr].join(' ') };
 }
 
+type ComposerAttachment = {
+  filename: string;
+  contentType: string;
+  content?: Buffer;
+  path?: string;
+  cid?: string;
+  contentDisposition?: 'inline';
+};
+
+/**
+ * Where an attachment's bytes come from. Files on disk are streamed by
+ * nodemailer while it builds the message, never held as base64 in the task.
+ * A missing file throws, so the send fails loudly instead of going out
+ * without it.
+ */
+export async function resolveAttachment(
+  a: OutgoingAttachment,
+  attachmentsDir: string | undefined,
+): Promise<ComposerAttachment> {
+  const base = {
+    filename: a.filename,
+    contentType: a.contentType,
+    ...(a.cid ? { cid: a.cid, contentDisposition: 'inline' as const } : {}),
+  };
+  if (a.dataBase64 !== undefined) return { ...base, content: Buffer.from(a.dataBase64, 'base64') };
+  let path: string | undefined;
+  if (a.path && isAbsolute(a.path)) path = a.path;
+  else if (a.storedPath && attachmentsDir) {
+    const full = resolve(attachmentsDir, a.storedPath);
+    const rel = relative(resolve(attachmentsDir), full);
+    if (rel && !rel.startsWith('..') && !isAbsolute(rel)) path = full;
+  }
+  if (!path) throw new Error(`Attachment "${a.filename}" has no file to send`);
+  const info = await stat(path).catch(() => null);
+  if (!info?.isFile()) throw new Error(`Attachment "${a.filename}" is no longer on disk`);
+  return { ...base, path };
+}
+
 export async function composeRaw(
   db: MailDb,
   account: Account,
   draft: OutgoingDraft,
+  attachmentsDir?: string,
 ): Promise<Buffer> {
   let inReplyTo: string | undefined;
   let references: string | undefined;
@@ -115,6 +156,7 @@ export async function composeRaw(
   }
 
   const inline = inlineDataImages(draft.html);
+  const files = await Promise.all(draft.attachments.map((a) => resolveAttachment(a, attachmentsDir)));
   const composer = new MailComposer({
     from: fmt({ name: account.displayName || undefined, email: account.email }),
     to: draft.to.map(fmt).join(', '),
@@ -127,11 +169,7 @@ export async function composeRaw(
     references,
     headers: draft.autoReply ? { 'Auto-Submitted': 'auto-replied' } : undefined,
     attachments: [
-      ...draft.attachments.map((a) => ({
-        filename: a.filename,
-        contentType: a.contentType,
-        content: Buffer.from(a.dataBase64, 'base64'),
-      })),
+      ...files,
       ...inline.images.map((i) => ({
         filename: i.filename,
         contentType: i.contentType,
