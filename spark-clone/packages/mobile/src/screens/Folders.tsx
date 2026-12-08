@@ -102,6 +102,7 @@ export function FolderList({ folder }: { folder: FolderKey }) {
   return (
     <>
       <div className="screen">
+        <div className="ib-cap" aria-hidden />
         <FolderTabs on={folder} count={count} />
         <div className="pad">
           {!loading && !!count && (
