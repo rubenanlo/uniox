@@ -1,6 +1,6 @@
 import { admin, callerId } from '../_shared/db.ts';
 import { json, preflight } from '../_shared/cors.ts';
-import { type Addr, accessToken, buildMime, CAL, encodeB64Url, GMAIL, gfetch } from '../_shared/google.ts';
+import { type Addr, accessToken, buildMime, CAL, encodeB64Url, GMAIL, type GmailMessage, gfetch, parseMessage } from '../_shared/google.ts';
 import { type AccountRow, syncCalendar, syncThread } from '../_shared/mailsync.ts';
 
 type Body =
@@ -8,11 +8,13 @@ type Body =
   | { action: 'read'; threadId: string; read: boolean }
   | { action: 'pin'; threadId: string; pinned: boolean }
   | { action: 'snooze'; threadId: string; until: number }
-  | { action: 'send'; accountId: string; to: Addr[]; cc: Addr[]; bcc?: Addr[]; subject: string; body: string; html?: string; threadId?: string; inReplyToMessageId?: string }
+  | { action: 'send'; accountId: string; to: Addr[]; cc: Addr[]; bcc?: Addr[]; subject: string; body: string; html?: string; threadId?: string; inReplyToMessageId?: string; gmailDraftId?: string }
   | { action: 'rsvp'; eventId: string; answer: 'accepted' | 'tentative' | 'declined' }
   | { action: 'propose'; eventId: string; startMs: number; endMs: number; note?: string; label?: string }
   | { action: 'freebusy'; accountId: string; emails: string[]; fromMs: number; toMs: number }
   | { action: 'calendars' }
+  | { action: 'drafts' }
+  | { action: 'draft'; accountId: string; draftId: string }
   | { action: 'createEvent'; accountId: string; calendarId?: string; title: string; startMs: number; endMs: number; addMeet: boolean; attendees?: { email: string; name?: string }[] };
 
 /** Mail and calendar writes for the phone. Every call acts on the caller's own data. */
@@ -113,6 +115,13 @@ Deno.serve(async (req) => {
           method: 'POST',
           body: JSON.stringify({ raw: encodeB64Url(mime), ...(gmailThreadId ? { threadId: gmailThreadId } : {}) }),
         });
+        // Sent from a Gmail draft: the draft is done, so remove it (best effort).
+        if (b.gmailDraftId) {
+          await fetch(`${GMAIL}/drafts/${encodeURIComponent(b.gmailDraftId)}`, {
+            method: 'DELETE',
+            headers: { Authorization: `Bearer ${token}` },
+          }).catch(() => {});
+        }
         await syncThread(db, token, acct, sent.threadId);
         return json({ ok: true });
       }
@@ -243,6 +252,51 @@ Deno.serve(async (req) => {
           out[e] = !c || c.errors?.length ? null : (c.busy ?? []).map((x) => ({ startMs: Date.parse(x.start), endMs: Date.parse(x.end) }));
         }
         return json({ me: acct.email.toLowerCase(), busy: out });
+      }
+
+      case 'drafts': {
+        // Gmail drafts of every account, newest first, for the phone's Drafts folder.
+        const { data: accts } = await db.from('accounts').select('id, email').eq('user_id', userId);
+        const out: { id: string; accountId: string; to: Addr[]; subject: string; snippet: string; updatedAt: number; threadId: string | null }[] = [];
+        await Promise.all(
+          (accts ?? []).map(async (a: { id: string; email: string }) => {
+            try {
+              const token = await accessToken(db, a.id);
+              const list = await gfetch<{ drafts?: { id: string }[] }>(token, `${GMAIL}/drafts?maxResults=30`);
+              const got = await Promise.all(
+                (list.drafts ?? []).map((d) =>
+                  gfetch<{ id: string; message: GmailMessage }>(
+                    token,
+                    `${GMAIL}/drafts/${d.id}?format=metadata&metadataHeaders=Subject&metadataHeaders=To`,
+                  ).catch(() => null),
+                ),
+              );
+              for (const d of got) {
+                if (!d) continue;
+                const p = parseMessage(d.message);
+                const { data: t } = await db
+                  .from('threads')
+                  .select('id')
+                  .eq('account_id', a.id)
+                  .eq('gmail_thread_id', d.message.threadId)
+                  .maybeSingle();
+                out.push({ id: d.id, accountId: a.id, to: p.to, subject: p.subject, snippet: p.snippet, updatedAt: p.date, threadId: t?.id ?? null });
+              }
+            } catch (e) {
+              console.error('drafts', a.email, e);
+            }
+          }),
+        );
+        return json(out.sort((x, y) => y.updatedAt - x.updatedAt));
+      }
+
+      case 'draft': {
+        // One Gmail draft in full, to open it in the phone composer.
+        const acct = await account(b.accountId);
+        const token = await accessToken(db, acct.id);
+        const d = await gfetch<{ id: string; message: GmailMessage }>(token, `${GMAIL}/drafts/${encodeURIComponent(b.draftId)}?format=full`);
+        const p = parseMessage(d.message);
+        return json({ id: d.id, accountId: acct.id, to: p.to, cc: p.cc, subject: p.subject, text: p.text ?? p.snippet, html: p.html });
       }
 
       case 'calendars': {

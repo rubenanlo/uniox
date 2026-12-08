@@ -2,6 +2,8 @@ import type {
   AssistantTurn,
   ComposeDraft,
   FirstRead,
+  GmailDraft,
+  GmailDraftFull,
   MobileAccount,
   MobileCalendar,
   MobileEvent,
@@ -11,6 +13,9 @@ import type {
   SearchResults,
   SharedSettings,
 } from './types';
+
+/** Mail folders besides the Inbox (drafts are listed separately). */
+export type Folder = 'pinned' | 'snoozed' | 'done' | 'sent' | 'trash' | 'spam';
 
 export interface AiKeyStatus {
   set: boolean;
@@ -44,6 +49,11 @@ export interface UnioxApi {
   syncNow(): Promise<void>;
 
   threads(opts: { accountId?: string; limit?: number }): Promise<MobileThread[]>;
+  /** Threads in a folder other than the Inbox, newest first (Snoozed: soonest back first). */
+  /** Gmail drafts of every account, newest first. */
+  drafts(): Promise<GmailDraft[]>;
+  draft(accountId: string, id: string): Promise<GmailDraftFull>;
+  folder(name: Folder, opts?: { accountId?: string; limit?: number }): Promise<MobileThread[]>;
   thread(id: string): Promise<{ thread: MobileThread; messages: MobileMessage[] }>;
   act(threadId: string, action: ThreadAction): Promise<void>;
   send(draft: ComposeDraft): Promise<void>;

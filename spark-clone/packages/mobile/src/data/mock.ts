@@ -72,6 +72,9 @@ function t(
   };
 }
 
+/** Demo threads moved to Trash, for the Trash folder. */
+const trashed = new Set<string>();
+
 let threads: MobileThread[] = [
   t({
     id: 't1',
@@ -363,6 +366,50 @@ export const mockApi: UnioxApi = {
   connectAccount: () => delay(undefined),
   accounts: () => delay(ACCOUNTS),
   syncNow: () => delay(undefined, 500),
+  drafts: () =>
+    delay([
+      {
+        id: 'd1',
+        accountId: 'a1',
+        to: [ISABELA],
+        subject: 'Re: JIC | Domain',
+        snippet: 'Tuesday at 10 works for me. I will send the DNS details after',
+        updatedAt: todayAt(8, 5),
+        threadId: 't1',
+      },
+    ]),
+  draft: (accountId, id) =>
+    delay({
+      id,
+      accountId,
+      to: [ISABELA],
+      cc: [],
+      subject: 'Re: JIC | Domain',
+      text: 'Tuesday at 10 works for me. I will send the DNS details after the call.',
+      html: null,
+    }),
+  folder: (name, { accountId, limit = 100 } = {}) =>
+    delay(
+      threads
+        .filter((x) => !accountId || x.accountId === accountId)
+        .filter((x) => {
+          const binned = trashed.has(x.id);
+          if (name === 'trash') return binned;
+          if (name === 'spam') return false;
+          if (binned) return false;
+          if (name === 'pinned') return x.pinned;
+          if (name === 'snoozed') return x.snoozeUntil !== null;
+          if (name === 'sent')
+            return [x.lastFrom, ...x.participants].some((p) => p?.email === ME.email);
+          return !x.inInbox && x.snoozeUntil === null;
+        })
+        .sort((a, b) =>
+          name === 'snoozed'
+            ? (a.snoozeUntil ?? 0) - (b.snoozeUntil ?? 0)
+            : b.lastMessageAt - a.lastMessageAt,
+        )
+        .slice(0, limit),
+    ),
   threads: ({ accountId, limit = 100 }) =>
     delay(
       threads
@@ -384,8 +431,10 @@ export const mockApi: UnioxApi = {
       switch (action.kind) {
         case 'archive':
         case 'trash':
+          trashed.add(x.id);
           return { ...x, inInbox: false };
         case 'inbox':
+          trashed.delete(x.id);
           return { ...x, inInbox: true, snoozeUntil: null };
         case 'read':
           return { ...x, unreadCount: action.read ? 0 : 1 };
