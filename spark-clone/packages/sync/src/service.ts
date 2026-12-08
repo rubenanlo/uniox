@@ -56,6 +56,7 @@ import {
   declinedBySelf,
   patchGoogleEvent,
   queryFreeBusy,
+  listPersonEvents,
   searchGoogleEvents,
   subscribeGoogleCalendar,
   SyncTokenExpiredError,
@@ -956,7 +957,15 @@ export class SyncService {
             const token = await this.freshSecret(account.id);
             if (needBusy.length) {
               const busy = await queryFreeBusy(token, needBusy, startMs, endMs);
-              for (const e of needBusy) if (busy[e]) out[e]!.busy = busy[e]!;
+              const seen = needBusy.filter((e) => busy[e]);
+              for (const e of seen) out[e]!.busy = busy[e]!;
+              // Where they share details with this account, name the meetings too.
+              const named = await Promise.all(
+                seen.map((e) => listPersonEvents(token, e, startMs, endMs)),
+              );
+              seen.forEach((e, i) => {
+                if (named[i]) out[e]!.events = named[i];
+              });
             }
             for (const e of needZone) out[e]!.timeZone = await getCalendarTimeZone(token, e);
           } catch {

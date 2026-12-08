@@ -343,6 +343,8 @@ export interface Participant {
   zoneSource?: 'saved' | 'google' | 'thread';
   /** Busy blocks when their calendar is visible, else null (unknown). */
   busy: Slot[] | null;
+  /** Their meetings by name, when they share event details with the user. */
+  events?: { startMs: number; endMs: number; title: string }[] | null;
 }
 
 /** A time that suits everyone, and whether it stretches the user's own hours. */

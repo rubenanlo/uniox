@@ -271,6 +271,7 @@ export async function suggestGroupSlots(
       timeZone,
       zoneSource,
       busy: fb[email]?.busy ?? null,
+      events: fb[email]?.events ?? null,
     };
     // Every new person is confirmed once, even when Google shows a zone:
     // calendars often carry the company default rather than where they are.
