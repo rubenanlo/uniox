@@ -308,6 +308,12 @@ export function supabaseApi(url: string, anonKey: string): UnioxApi {
       await fn('mail', { action: 'rsvp', eventId, answer: ans });
     },
     calendars: () => fn('mail', { action: 'calendars' }),
+    async updateEvent(eventId, patch) {
+      await fn('mail', { action: 'updateEvent', eventId, ...patch });
+    },
+    async deleteEvent(eventId) {
+      await fn('mail', { action: 'deleteEvent', eventId });
+    },
     async createEvent(input) {
       await fn('mail', { action: 'createEvent', ...input });
     },

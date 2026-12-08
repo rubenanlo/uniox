@@ -236,3 +236,8 @@
 .cal-lanes .lane { height: 16px; }
 .cal-lanes .lane .busy.named { font-size: 9.5px; line-height: 16px; font-weight: 600; color: var(--ink); padding: 0 6px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; }
+
+.ev-confirm { margin-top: 12px; padding: 14px; border-radius: 16px; background: color-mix(in srgb, var(--danger) 9%, transparent); }
+.btn.danger { background: var(--danger); color: #fff; }
+.ev-edit .cap { margin-top: 10px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.ev-edit .title { width: 100%; margin-top: 4px; padding-bottom: 10px; font-size: 26px; font-weight: 700; letter-spacing: -.02em; border-bottom: 1px solid var(--hair); }

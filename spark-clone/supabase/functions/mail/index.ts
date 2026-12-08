@@ -16,6 +16,8 @@ type Body =
   | { action: 'calendars' }
   | { action: 'drafts' }
   | { action: 'draft'; accountId: string; draftId: string }
+  | { action: 'updateEvent'; eventId: string; title?: string; startMs?: number; endMs?: number; addMeet?: boolean; attendees?: { email: string; name?: string }[] }
+  | { action: 'deleteEvent'; eventId: string }
   | { action: 'createEvent'; accountId: string; calendarId?: string; title: string; startMs: number; endMs: number; addMeet: boolean; attendees?: { email: string; name?: string }[] };
 
 /** A file the phone uploaded to the private `outgoing` bucket before sending. */
@@ -370,6 +372,49 @@ Deno.serve(async (req) => {
         const d = await gfetch<{ id: string; message: GmailMessage }>(token, `${GMAIL}/drafts/${encodeURIComponent(b.draftId)}?format=full`);
         const p = parseMessage(d.message);
         return json({ id: d.id, accountId: acct.id, to: p.to, cc: p.cc, subject: p.subject, text: p.text ?? p.snippet, html: p.html });
+      }
+
+      case 'updateEvent':
+      case 'deleteEvent': {
+        // Change or delete an event you organize; guests get Google's update.
+        const { data: ev } = await db
+          .from('events')
+          .select('id, account_id, calendar_id, google_event_id')
+          .eq('id', b.eventId)
+          .eq('user_id', userId)
+          .single();
+        if (!ev) throw new Error('event not found');
+        const acct = await account(ev.account_id);
+        const token = await accessToken(db, acct.id);
+        const url = `${CAL}/calendars/${encodeURIComponent(ev.calendar_id)}/events/${encodeURIComponent(ev.google_event_id)}`;
+        const cur = await gfetch<{ organizer?: { self?: boolean; email?: string }; attendees?: { email: string; self?: boolean }[] }>(token, url);
+        const mine = cur.organizer?.self || cur.organizer?.email?.toLowerCase() === acct.email.toLowerCase();
+        if (!mine) throw new Error('Only the organizer can change this event');
+        const send = (cur.attendees ?? []).some((a) => !a.self) ? '?sendUpdates=all' : '';
+        if (b.action === 'deleteEvent') {
+          const res = await fetch(`${url}${send}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+          if (!res.ok && res.status !== 410) throw new Error(`delete: ${res.status} ${await res.text()}`);
+          await db.from('events').delete().eq('id', ev.id);
+          return json({ ok: true });
+        }
+        if (b.startMs !== undefined && b.endMs !== undefined && !(b.endMs > b.startMs)) throw new Error('bad time');
+        const patch: Record<string, unknown> = {};
+        if (b.title !== undefined) patch.summary = b.title;
+        if (b.startMs !== undefined) patch.start = { dateTime: new Date(b.startMs).toISOString() };
+        if (b.endMs !== undefined) patch.end = { dateTime: new Date(b.endMs).toISOString() };
+        if (b.attendees)
+          patch.attendees = b.attendees
+            .filter((a) => /.+@.+\..+/.test(a.email) && a.email.toLowerCase() !== acct.email.toLowerCase())
+            .slice(0, 50)
+            .map((a) => ({ email: a.email, ...(a.name ? { displayName: a.name } : {}) }));
+        if (b.addMeet === true)
+          patch.conferenceData = { createRequest: { requestId: crypto.randomUUID(), conferenceSolutionKey: { type: 'hangoutsMeet' } } };
+        if (b.addMeet === false) patch.conferenceData = null;
+        const guests = !!send || (b.attendees?.length ?? 0) > 0;
+        const q = `conferenceDataVersion=1${guests ? '&sendUpdates=all' : ''}`;
+        await gfetch(token, `${url}?${q}`, { method: 'PATCH', body: JSON.stringify(patch) });
+        await syncCalendar(db, token, acct);
+        return json({ ok: true });
       }
 
       case 'calendars': {

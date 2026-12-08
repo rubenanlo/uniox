@@ -44,6 +44,16 @@ export type ThreadAction =
  * `mockApi` (sample data, used for demos and when Supabase isn't configured)
  * and `supabaseApi` (the real backend).
  */
+export interface EventPatch {
+  title?: string;
+  startMs?: number;
+  endMs?: number;
+  /** The full guest list (you left out); Google emails whoever is added or removed. */
+  attendees?: { email: string; name?: string }[];
+  /** true adds a Meet link, false removes it. */
+  addMeet?: boolean;
+}
+
 export interface UnioxApi {
   readonly kind: 'mock' | 'supabase';
   /** Signed-in user's email, or null when signed out. */
@@ -91,6 +101,10 @@ export interface UnioxApi {
     /** Guests to invite; Google emails them the invite. */
     attendees?: { email: string; name?: string }[];
   }): Promise<void>;
+  /** Change an event you organize; guests get Google's update email. */
+  updateEvent(eventId: string, patch: EventPatch): Promise<void>;
+  /** Delete an event you organize; guests get Google's cancellation. */
+  deleteEvent(eventId: string): Promise<void>;
 
   search(query: string): Promise<SearchResults>;
 
