@@ -3,6 +3,7 @@ import type { ThreadAction, UnioxApi } from '../data/api';
 import { mockApi } from '../data/mock';
 import { supabaseApi } from '../data/supabase';
 import {
+  type Address,
   type ComposeDraft,
   DEFAULT_SETTINGS,
   type MobileAccount,
@@ -37,6 +38,8 @@ interface State {
   queued: number;
   toast: Toast | null;
   error: string | null;
+  /** Priority senders (lowercased), shared with the Mac. */
+  prioritySenders: string[];
 
   boot(): Promise<void>;
   refresh(): Promise<void>;
@@ -45,6 +48,8 @@ interface State {
   saveSettings(patch: Partial<SharedSettings>): Promise<void>;
   setAccountFilter(id: string | null): void;
   showToast(t: Toast | null): void;
+  /** The bolt: add or remove a sender from Priority, with Undo after adding. */
+  setPriority(who: Address, on: boolean, quiet?: boolean): Promise<void>;
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -58,6 +63,7 @@ export const useStore = create<State>((set, get) => ({
   threads: cachedInbox(),
   settings: DEFAULT_SETTINGS,
   accountFilter: null,
+  prioritySenders: [],
   loading: false,
   online: navigator.onLine,
   queued: outbox().length,
@@ -99,16 +105,50 @@ export const useStore = create<State>((set, get) => ({
     set({ loading: true });
     const startedAt = Date.now();
     try {
-      const [accounts, fetched] = await Promise.all([api.accounts(), api.threads({ limit: 300 })]);
+      const [accounts, fetched, prioritySenders] = await Promise.all([
+        api.accounts(),
+        api.threads({ limit: 300 }),
+        api.prioritySenders().catch(() => get().prioritySenders),
+      ]);
       // Actions still on their way to the server stay applied on top.
       const threads = pending.applyTo(fetched);
       pending.prune(startedAt);
-      set({ accounts, threads, error: null });
+      set({ accounts, threads, prioritySenders, error: null });
       cacheInbox(threads);
     } catch (e) {
       if (!isNetworkError(e)) set({ error: (e as Error).message });
     } finally {
       set({ loading: false });
+    }
+  },
+
+  async setPriority(who, on, quiet) {
+    const { api, prioritySenders } = get();
+    const k = who.email.toLowerCase();
+    const name = who.name?.split(' ')[0] || who.email;
+    set({
+      prioritySenders: on
+        ? [...new Set([...prioritySenders, k])]
+        : prioritySenders.filter((e) => e !== k),
+      // Their threads join the Priority section right away.
+      threads: on
+        ? get().threads.map((t) =>
+            t.lastFrom?.email.toLowerCase() === k ? { ...t, priority: true } : t,
+          )
+        : get().threads,
+    });
+    if (!quiet)
+      get().showToast(
+        on
+          ? { text: `${name} is now Priority`, undo: () => void get().setPriority(who, false, true) }
+          : { text: `${name} is no longer Priority` },
+      );
+    try {
+      await api.setPrioritySender(k, on);
+      void get().refresh();
+    } catch (e) {
+      set({ prioritySenders });
+      get().showToast({ text: (e as Error).message || 'Could not update Priority' });
     }
   },
 

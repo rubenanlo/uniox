@@ -1,7 +1,7 @@
 import { admin, callerId } from '../_shared/db.ts';
 import { cors, json, preflight } from '../_shared/cors.ts';
 import { type Addr, accessToken, buildMime, CAL, encodeB64Url, GMAIL, GMAIL_UPLOAD, type GmailMessage, gfetch, parseMessage } from '../_shared/google.ts';
-import { type AccountRow, syncCalendar, syncThread } from '../_shared/mailsync.ts';
+import { type AccountRow, forgetPriorityCache, priorityLabelId, syncCalendar, syncThread } from '../_shared/mailsync.ts';
 
 type Body =
   | { action: 'archive' | 'trash' | 'inbox'; threadId: string }
@@ -18,6 +18,7 @@ type Body =
   | { action: 'draft'; accountId: string; draftId: string }
   | { action: 'updateEvent'; eventId: string; title?: string; startMs?: number; endMs?: number; addMeet?: boolean; attendees?: { email: string; name?: string }[] }
   | { action: 'deleteEvent'; eventId: string }
+  | { action: 'setPrioritySender'; email: string; priority: boolean }
   | { action: 'createEvent'; accountId: string; calendarId?: string; title: string; startMs: number; endMs: number; addMeet: boolean; attendees?: { email: string; name?: string }[] };
 
 /** A file the phone uploaded to the private `outgoing` bucket before sending. */
@@ -292,6 +293,45 @@ Deno.serve(async (req) => {
         });
         await gfetch(token, `${GMAIL}/messages/send`, { method: 'POST', body: JSON.stringify({ raw: encodeB64Url(mime) }) });
         return json({ ok: true });
+      }
+
+      case 'setPrioritySender': {
+        // Same as the Mac's bolt: the sender's mail gets (or loses) the
+        // Uniox/Priority label in every account, which is how the Mac reads it.
+        const email = b.email.trim().toLowerCase();
+        if (!/.+@.+\..+/.test(email)) throw new Error('bad email');
+        if (b.priority) await db.from('priority_senders').upsert({ user_id: userId, email, updated_at: Date.now() });
+        else await db.from('priority_senders').delete().eq('user_id', userId).eq('email', email);
+        forgetPriorityCache(userId);
+        const { data: accts } = await db
+          .from('accounts')
+          .select('id, user_id, email, display_name, history_id, calendar_synced_at')
+          .eq('user_id', userId);
+        const touched = new Set<string>();
+        for (const acct of (accts ?? []) as AccountRow[]) {
+          const token = await accessToken(db, acct.id);
+          const label = await priorityLabelId(token, acct.id, b.priority);
+          if (!label) continue;
+          const q = encodeURIComponent(`from:${email}`);
+          const { messages = [] } = await gfetch<{ messages?: { id: string; threadId: string }[] }>(
+            token,
+            `${GMAIL}/messages?q=${q}&maxResults=500`,
+          );
+          if (!messages.length) continue;
+          await gfetch(token, `${GMAIL}/messages/batchModify`, {
+            method: 'POST',
+            body: JSON.stringify({
+              ids: messages.map((m) => m.id),
+              ...(b.priority ? { addLabelIds: [label] } : { removeLabelIds: [label] }),
+            }),
+          });
+          // Refresh the newest few threads so the Inbox's Priority section follows.
+          for (const t of [...new Set(messages.map((m) => m.threadId))].slice(0, 15)) {
+            const r = await syncThread(db, token, acct, t).catch((e) => (console.error(e), null));
+            if (r) touched.add(r.thread.id);
+          }
+        }
+        return json({ ok: true, threads: [...touched] });
       }
 
       case 'freebusy': {

@@ -288,6 +288,7 @@ function ev(
 }
 
 const created: MobileEvent[] = [];
+const priorityList = new Set<string>(['helen@unsdsn.org']);
 const answers: Record<string, MobileEvent['myAnswer']> = {};
 const edits: Record<string, Partial<MobileEvent>> = {};
 const deleted = new Set<string>();
@@ -444,6 +445,14 @@ export const mockApi: UnioxApi = {
       },
     ];
     return delay({ thread, messages: list });
+  },
+  prioritySenders: () => delay([...priorityList]),
+  async setPrioritySender(email, on) {
+    const k = email.toLowerCase();
+    if (on) priorityList.add(k);
+    else priorityList.delete(k);
+    for (const t of threads) if (t.lastFrom?.email.toLowerCase() === k) t.priority = on;
+    await delay(undefined, 300);
   },
   async act(threadId: string, action: ThreadAction) {
     threads = threads.map((x) => {

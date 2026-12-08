@@ -481,3 +481,10 @@
 .te-mail {
   min-width: 0;
 }
+/* The name bolt: hollow until the sender is Priority, then filled amber. */
+.te-head p { display: flex; align-items: center; flex-wrap: wrap; gap: 0 4px; }
+.te-bolt { position: relative; display: inline-grid; place-items: center; width: 19px; height: 19px; margin: -2px 0 -2px 4px; border-radius: 50%;
+  color: var(--muted); border: 1px solid var(--hair); transition: background .2s, color .2s, transform .2s; }
+.te-bolt.on { background: var(--priority); border-color: var(--priority); color: #fff; }
+.te-bolt:active { transform: scale(.88); }
+.te-bolt::before { content: ''; position: absolute; inset: -10px; } /* keeps a finger-sized tap area */

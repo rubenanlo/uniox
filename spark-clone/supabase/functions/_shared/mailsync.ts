@@ -172,6 +172,46 @@ async function knownContacts(db: SupabaseClient, userId: string): Promise<Set<st
   return new Set((data ?? []).map((r: { email: string }) => r.email));
 }
 
+// ---- Priority senders ----------------------------------------------------
+// The Mac keeps its Priority list as Gmail's "Uniox/Priority" label on that
+// sender's mail. The phone reads and writes the same label, so a bolt on
+// either side shows up on the other.
+export const PRIORITY_LABEL = 'Uniox/Priority';
+const labelIds = new Map<string, { id: string | null; at: number }>();
+/** The account's Uniox/Priority label id (cached per worker); created when asked. */
+export async function priorityLabelId(token: string, accountId: string, create = false): Promise<string | null> {
+  const known = labelIds.get(accountId);
+  if (known?.id) return known.id;
+  // "No label yet" is re-checked every 10 minutes (another client may make it).
+  if (known && !create && Date.now() - known.at < 10 * 60_000) return null;
+  const { labels = [] } = await gfetch<{ labels?: { id: string; name: string }[] }>(token, `${GMAIL}/labels`);
+  let id = labels.find((l) => l.name === PRIORITY_LABEL)?.id ?? null;
+  if (!id && create) {
+    const made = await gfetch<{ id: string }>(token, `${GMAIL}/labels`, {
+      method: 'POST',
+      body: JSON.stringify({ name: PRIORITY_LABEL, labelListVisibility: 'labelHide', messageListVisibility: 'hide' }),
+    });
+    id = made.id;
+  }
+  labelIds.set(accountId, { id, at: Date.now() });
+  return id;
+}
+
+const prioCache = new Map<string, { at: number; rows: Map<string, number> }>();
+/** email → updated_at of the user's Priority senders (cached 30 s per worker). */
+export async function prioritySenders(db: SupabaseClient, userId: string, fresh = false): Promise<Map<string, number>> {
+  const hit = prioCache.get(userId);
+  if (hit && !fresh && Date.now() - hit.at < 30_000) return hit.rows;
+  const { data } = await db.from('priority_senders').select('email, updated_at').eq('user_id', userId);
+  const rows = new Map((data ?? []).map((r: { email: string; updated_at: number }) => [r.email, Number(r.updated_at)]));
+  prioCache.set(userId, { at: Date.now(), rows });
+  return rows;
+}
+export const forgetPriorityCache = (userId: string) => prioCache.delete(userId);
+
+/** A change made elsewhere less than this ago may still be on its way to Gmail. */
+const PRIORITY_GRACE_MS = 10 * 60_000;
+
 interface ThreadUpsert {
   id: string;
   user_id: string;
@@ -265,6 +305,44 @@ export async function syncThread(
     sameOrgSender: !!ref.from && sameOrgDomain(ref.from.email, me),
     recipientCount: new Set([...ref.to, ...ref.cc].map((a) => a.email)).size,
   });
+  // Priority: read the label back (the Mac or Gmail web may have changed it)
+  // and label new mail from Priority senders, as the Mac does.
+  const prio = await prioritySenders(db, acct.user_id);
+  const prioLabel = await priorityLabelId(token, acct.id).catch(() => null);
+  if (prioLabel) {
+    const bySender = new Map<string, ParsedMessage[]>();
+    for (const m of msgs) {
+      if (!m.from || isMe(m.from)) continue;
+      const k = m.from.email.toLowerCase();
+      bySender.set(k, [...(bySender.get(k) ?? []), m]);
+    }
+    for (const [email, list] of bySender) {
+      const labeled = list.filter((m) => m.labelIds.includes(prioLabel));
+      const since = prio.get(email);
+      if (labeled.length && since === undefined) {
+        await db.from('priority_senders').upsert({ user_id: acct.user_id, email, updated_at: Date.now() });
+        prio.set(email, Date.now());
+      } else if (!labeled.length && since !== undefined) {
+        // Mail from before they were added should carry the label; when none
+        // does, they were taken off Priority on another client.
+        const old = list.some((m) => m.date < since);
+        if (old) {
+          if (Date.now() - since > PRIORITY_GRACE_MS) {
+            await db.from('priority_senders').delete().eq('user_id', acct.user_id).eq('email', email);
+            prio.delete(email);
+          }
+        } else {
+          for (const m of list) {
+            await gfetch(token, `${GMAIL}/messages/${m.id}/modify`, {
+              method: 'POST',
+              body: JSON.stringify({ addLabelIds: [prioLabel] }),
+            }).catch((e) => console.error('priority label', e));
+          }
+        }
+      }
+    }
+  }
+  const prioritySender = !!lastInbound?.from && prio.has(lastInbound.from.email.toLowerCase());
   const fromHuman = !!lastInbound?.from && (contacts.has(lastInbound.from.email) || sameOrgDomain(lastInbound.from.email, me));
   const unreadCount = msgs.filter((m) => m.labelIds.includes('UNREAD')).length;
 
@@ -287,7 +365,7 @@ export async function syncThread(
     unread_count: unreadCount,
     has_attachments: msgs.some((m) => m.attachments.length > 0),
     pinned: labels.has('STARRED'),
-    priority: category === 'personal' && fromHuman,
+    priority: prioritySender || (category === 'personal' && fromHuman),
     category,
     in_inbox: labels.has('INBOX'),
     label_ids: [...labels],

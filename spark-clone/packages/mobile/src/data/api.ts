@@ -106,6 +106,10 @@ export interface UnioxApi {
   /** Delete an event you organize; guests get Google's cancellation. */
   deleteEvent(eventId: string): Promise<void>;
 
+  /** Priority senders, shared with the Mac through Gmail's Uniox/Priority label (lowercased). */
+  prioritySenders(): Promise<string[]>;
+  setPrioritySender(email: string, priority: boolean): Promise<void>;
+
   search(query: string): Promise<SearchResults>;
 
   firstRead(threadId: string): Promise<FirstRead>;
