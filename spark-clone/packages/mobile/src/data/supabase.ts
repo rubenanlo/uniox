@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { dedupeMirroredEvents } from '@app/shared';
-import type { ThreadAction, UnioxApi } from './api';
+import type { FreeBusy, ThreadAction, UnioxApi } from './api';
 import { bodyText } from '../lib/bodyText';
 import {
   DEFAULT_SETTINGS,
@@ -238,10 +238,7 @@ export function supabaseApi(url: string, anonKey: string): UnioxApi {
       return dedupeMirroredEvents((data as EventRow[]).map(toEvent));
     },
     async freeBusy(accountId, emails, fromMs, toMs) {
-      return (await fn('mail', { action: 'freebusy', accountId, emails, fromMs, toMs })) as {
-        me: string;
-        busy: Record<string, { startMs: number; endMs: number }[] | null>;
-      };
+      return (await fn('mail', { action: 'freebusy', accountId, emails, fromMs, toMs })) as FreeBusy;
     },
     async proposeTime(eventId, startMs, endMs, label) {
       await fn('mail', { action: 'propose', eventId, startMs, endMs, label });
