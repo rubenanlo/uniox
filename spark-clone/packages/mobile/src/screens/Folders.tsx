@@ -1,61 +1,83 @@
 import {
   AlarmClock,
   Archive,
-  ChevronLeft,
   FileText,
-  Inbox as InboxIcon,
   type LucideIcon,
   Pin,
   Send,
   ShieldAlert,
   Trash2,
-} from 'lucide-react';
-import { useEffect, useState } from 'react';
-import type { Folder } from '../data/api';
-import type { GmailDraft, MobileThread } from '../data/types';
-import { ThreadRow } from '../components/ThreadRow';
-import { Empty, Sheet, Spinner, TabBar } from '../components/ui';
-import { displayName, listTime } from '../lib/format';
-import { go } from '../lib/router';
-import { useStore } from '../lib/store';
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { Folder } from "../data/api";
+import type { GmailDraft, MobileThread } from "../data/types";
+import { ThreadRow } from "../components/ThreadRow";
+import { Empty, Spinner, TabBar } from "../components/ui";
+import { displayName, listTime } from "../lib/format";
+import { go } from "../lib/router";
+import { useStore } from "../lib/store";
 
-export type FolderKey = Folder | 'drafts';
+export type FolderKey = Folder | "drafts";
 
-export const FOLDERS: { key: FolderKey; label: string; empty: string; icon: LucideIcon }[] = [
-  { key: 'pinned', label: 'Pinned', empty: 'Nothing pinned', icon: Pin },
-  { key: 'snoozed', label: 'Snoozed', empty: 'Nothing snoozed', icon: AlarmClock },
-  { key: 'done', label: 'Done', empty: 'Nothing archived yet', icon: Archive },
-  { key: 'sent', label: 'Sent', empty: 'Nothing sent yet', icon: Send },
-  { key: 'drafts', label: 'Drafts', empty: 'No drafts', icon: FileText },
-  { key: 'trash', label: 'Trash', empty: 'Trash is empty', icon: Trash2 },
-  { key: 'spam', label: 'Spam', empty: 'No spam', icon: ShieldAlert },
+export const FOLDERS: {
+  key: FolderKey;
+  label: string;
+  empty: string;
+  icon: LucideIcon;
+}[] = [
+  { key: "pinned", label: "Pinned", empty: "Nothing pinned", icon: Pin },
+  {
+    key: "snoozed",
+    label: "Snoozed",
+    empty: "Nothing snoozed",
+    icon: AlarmClock,
+  },
+  { key: "done", label: "Done", empty: "Nothing archived yet", icon: Archive },
+  { key: "sent", label: "Sent", empty: "Nothing sent yet", icon: Send },
+  { key: "drafts", label: "Drafts", empty: "No drafts", icon: FileText },
+  { key: "trash", label: "Trash", empty: "Trash is empty", icon: Trash2 },
+  { key: "spam", label: "Spam", empty: "No spam", icon: ShieldAlert },
 ];
 
-/** Design B: "Inbox ▾" opens this list of every folder. */
-export function FolderSheet({ onClose }: { onClose: () => void }) {
-  const threads = useStore((s) => s.threads);
-  const inboxCount = threads.length;
-  const pick = (key: FolderKey | 'inbox') => {
-    onClose();
-    if (key !== 'inbox') go(`inbox?folder=${key}`);
-  };
+/** Folders as a tab row across the top (Inbox 12 · Pinned · Snoozed · Done …),
+ *  like the Mac's notification tabs. The active tab gets the gradient underline. */
+export function FolderTabs({
+  on,
+  count,
+}: {
+  on: FolderKey | "inbox";
+  count?: number;
+}) {
+  const inbox = useStore((s) => s.threads.length);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current?.querySelector<HTMLElement>(".on");
+    el?.scrollIntoView({ inline: "center", block: "nearest" });
+  }, [on]);
+  const tabs: { key: FolderKey | "inbox"; label: string }[] = [
+    { key: "inbox", label: "Inbox" },
+    ...FOLDERS.map(({ key, label }) => ({ key, label })),
+  ];
   return (
-    <Sheet onClose={onClose}>
-      <div className="fs-h">Folders</div>
-      <div className="fs-list">
-        <button className="fs-row on" onClick={() => pick('inbox')}>
-          <InboxIcon size={19} />
-          Inbox
-          <span className="n">{inboxCount || ''}</span>
-        </button>
-        {FOLDERS.map(({ key, label, icon: Icon }) => (
-          <button key={key} className="fs-row" onClick={() => pick(key)}>
-            <Icon size={19} />
+    <nav className="ftabs" ref={ref} aria-label="Folders">
+      {tabs.map(({ key, label }) => {
+        const n = key === "inbox" ? inbox : key === on ? count : undefined;
+        return (
+          <button
+            key={key}
+            className={key === on ? "on" : ""}
+            aria-current={key === on ? "page" : undefined}
+            onClick={() =>
+              key !== on &&
+              go(key === "inbox" ? "inbox" : `inbox?folder=${key}`, true)
+            }
+          >
             {label}
+            {!!n && <span className="n">{n}</span>}
           </button>
-        ))}
-      </div>
-    </Sheet>
+        );
+      })}
+    </nav>
   );
 }
 
@@ -72,7 +94,7 @@ export function FolderList({ folder }: { folder: FolderKey }) {
   useEffect(() => {
     let live = true;
     const load =
-      folder === 'drafts'
+      folder === "drafts"
         ? api.drafts().then((d) => live && setDrafts(d))
         : api.folder(folder).then((t) => live && setList(t));
     load.catch((e) => live && setError((e as Error).message));
@@ -82,23 +104,20 @@ export function FolderList({ folder }: { folder: FolderKey }) {
     // Reload when the inbox changes too (an archive or snooze moves a thread here).
   }, [api, folder, inbox]);
 
-  const loading = folder === 'drafts' ? !drafts : !list;
-  const count = folder === 'drafts' ? drafts?.length : list?.length;
+  const loading = folder === "drafts" ? !drafts : !list;
+  const count = folder === "drafts" ? drafts?.length : list?.length;
   return (
     <>
       <div className="screen">
-        <div className="navbar">
-          <button className="navbtn accent" onClick={() => go('inbox')}>
-            <ChevronLeft size={24} />
-            <span style={{ fontSize: 17 }}>Inbox</span>
-          </button>
-        </div>
+        <FolderTabs on={folder} count={count} />
         <div className="pad">
           <div className="bigtitle">{meta?.label ?? folder}</div>
           {!loading && !!count && (
             <div className="muted" style={{ fontSize: 15, marginTop: 2 }}>
-              {count} {count === 1 ? 'email' : 'emails'}
-              {folder === 'snoozed' ? ' · soonest back first' : ' · newest first'}
+              {count} {count === 1 ? "email" : "emails"}
+              {folder === "snoozed"
+                ? " · soonest back first"
+                : " · newest first"}
             </div>
           )}
         </div>
@@ -106,19 +125,25 @@ export function FolderList({ folder }: { folder: FolderKey }) {
           {error ? (
             <Empty title="Could not load this folder" sub={error} />
           ) : loading ? (
-            <div style={{ display: 'grid', placeItems: 'center', padding: 40 }}>
+            <div style={{ display: "grid", placeItems: "center", padding: 40 }}>
               <Spinner />
             </div>
-          ) : folder === 'drafts' ? (
+          ) : folder === "drafts" ? (
             drafts!.length ? (
               drafts!.map((d) => <DraftRow key={d.id} d={d} />)
             ) : (
-              <Empty title={meta?.empty ?? 'Nothing here'} />
+              <Empty title={meta?.empty ?? "Nothing here"} />
             )
           ) : list!.length ? (
-            list!.map((t) => <ThreadRow key={t.id} thread={t} accountColor={color(t.accountId)} />)
+            list!.map((t) => (
+              <ThreadRow
+                key={t.id}
+                thread={t}
+                accountColor={color(t.accountId)}
+              />
+            ))
           ) : (
-            <Empty title={meta?.empty ?? 'Nothing here'} />
+            <Empty title={meta?.empty ?? "Nothing here"} />
           )}
         </div>
       </div>
@@ -130,19 +155,27 @@ export function FolderList({ folder }: { folder: FolderKey }) {
 function DraftRow({ d }: { d: GmailDraft }) {
   const open = () =>
     go(
-      `compose?draft=${encodeURIComponent(`${d.accountId}:${d.id}`)}${d.threadId ? `&reply=${encodeURIComponent(d.threadId)}` : ''}`,
+      `compose?draft=${encodeURIComponent(`${d.accountId}:${d.id}`)}${d.threadId ? `&reply=${encodeURIComponent(d.threadId)}` : ""}`,
     );
   return (
-    <button className="row" style={{ width: '100%', textAlign: 'left' }} onClick={open}>
+    <button
+      className="row"
+      style={{ width: "100%", textAlign: "left" }}
+      onClick={open}
+    >
       <div className="meta">
         <div className="top">
           <span className="from">
-            <span style={{ color: 'var(--danger)', fontWeight: 600 }}>Draft</span>
-            {d.to.length ? ` · To ${d.to.map((a) => displayName(a)).join(', ')}` : ''}
+            <span style={{ color: "var(--danger)", fontWeight: 600 }}>
+              Draft
+            </span>
+            {d.to.length
+              ? ` · To ${d.to.map((a) => displayName(a)).join(", ")}`
+              : ""}
           </span>
           <span className="time">{listTime(d.updatedAt)}</span>
         </div>
-        <div className="subj">{d.subject || '(No subject)'}</div>
+        <div className="subj">{d.subject || "(No subject)"}</div>
         <div className="snip">{d.snippet}</div>
       </div>
     </button>
