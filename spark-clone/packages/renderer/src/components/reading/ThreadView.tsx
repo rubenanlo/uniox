@@ -27,6 +27,7 @@ import { AvailabilitySuggestions } from './AvailabilitySuggestions';
 import { ChatThreadView } from './ChatThreadView';
 import { MessageBody } from './MessageBody';
 import { PriorityButton, PriorityMark } from './PriorityBolt';
+import { storedAttachments } from '../../lib/draftAttachments';
 
 const UNDO_SEND_MS = 5000;
 
@@ -79,7 +80,8 @@ export function DraftItem({ message }: { message: MessageMeta }) {
         html: body.html ?? textToHtml(body.text ?? ''),
         text: body.text ?? '',
         deleteDraftMessageId: message.id,
-        attachments: [],
+        // The draft's own files and the inline images its body shows.
+        attachments: (({ files, inline }) => [...files, ...inline])(storedAttachments(body)),
       };
       // Undo Send: the task is enqueued only after the window elapses.
       let cancelled = false;

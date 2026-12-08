@@ -78,6 +78,13 @@ const DECLINE_MESSAGE = "I'm out of office that day, so I've declined. I'll repl
 
 const MAX_TASK_ATTEMPTS = 3;
 const TASK_TIMEOUT_MS = 120_000;
+/**
+ * Sends upload the whole message: 25 MB on a slow connection can take well
+ * over two minutes. Timing one out while SMTP is still uploading would retry
+ * it and could deliver the email twice.
+ */
+const SEND_TASK_TIMEOUT_MS = 15 * 60_000;
+const SEND_TASKS = new Set<Task['type']>(['send-draft', 'send-scheduled-now', 'schedule-send', 'save-draft']);
 
 /** Draft retention: drafts untouched for this long are purged (moved to Trash). */
 const DRAFT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -1167,7 +1174,8 @@ export class SyncService {
           try {
             // One hung IMAP op (mailbox-lock waiters can stall on a dead
             // socket) must not wedge the shared queue for every account.
-            await withTimeout(this.execute(task), TASK_TIMEOUT_MS, `task ${task.payload.type}`);
+            const limit = SEND_TASKS.has(task.payload.type) ? SEND_TASK_TIMEOUT_MS : TASK_TIMEOUT_MS;
+            await withTimeout(this.execute(task), limit, `task ${task.payload.type}`);
             this.db.finishTask(task.id, 'done');
           } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
@@ -1346,7 +1354,7 @@ export class SyncService {
         const account = this.db.getAccount(t.draft.accountId);
         if (!account) throw new Error('account not ready');
         const password = await this.freshSecret(account.id);
-        const raw = await composeRaw(this.db, account, t.draft);
+        const raw = await composeRaw(this.db, account, t.draft, this.attachmentsDir);
         await smtpSend(account, password, t.draft, raw);
         // Past this point the mail is out: nothing may throw back into the
         // task retry path, or the recipient gets the message again.
@@ -1357,7 +1365,7 @@ export class SyncService {
       case 'save-draft': {
         const account = this.db.getAccount(t.draft.accountId);
         if (!account) throw new Error('account not ready');
-        const raw = await composeRaw(this.db, account, t.draft);
+        const raw = await composeRaw(this.db, account, t.draft, this.attachmentsDir);
         const sync = this.sync(account.id);
         const drafts =
           this.db.getFolderByRole(account.id, 'drafts') ??
@@ -1533,7 +1541,7 @@ export class SyncService {
       case 'schedule-send': {
         const account = this.db.getAccount(t.draft.accountId);
         if (!account) throw new Error('account not ready');
-        const raw = await composeRaw(this.db, account, t.draft);
+        const raw = await composeRaw(this.db, account, t.draft, this.attachmentsDir);
         this.db.insertScheduledSend({
           id: newId(),
           accountId: account.id,

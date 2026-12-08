@@ -26,7 +26,10 @@ import type {
   OutgoingDraft,
   Template,
 } from '@app/shared';
+import { attachmentBytes, encodedAttachmentsSize, MESSAGE_SIZE_LIMIT } from '@app/shared';
 import { api } from '../../lib/api';
+import { readAttachment, skippedNote, takePastedFiles } from '../../lib/pasteFiles';
+import { referencedInline, storedAttachments } from '../../lib/draftAttachments';
 import {
   registerComposerAccount,
   registerComposerEditor,
@@ -259,7 +262,9 @@ export function Composer({ state, windowed = false }: { state: ComposerState; wi
   const [subject, setSubject] = useState(
     restore?.subject ?? (state.subject ? replySubject(state.mode, state.subject) : ''),
   );
-  const [attachments, setAttachments] = useState<OutgoingAttachment[]>(restore?.attachments ?? []);
+  const [attachments, setAttachments] = useState<OutgoingAttachment[]>(
+    restore?.attachments ?? state.initialAttachments ?? [],
+  );
   const [quotedHtml, setQuotedHtml] = useState(restore?.quotedHtml ?? '');
   const [sending, setSending] = useState(false);
   const [showSendLater, setShowSendLater] = useState(false);
@@ -310,11 +315,16 @@ export function Composer({ state, windowed = false }: { state: ComposerState; wi
     editor.commands.focus('end');
   }, [editor, state.initialBody, state.initialBodyHtml]);
 
-  // Editing a stored draft: load its saved body into the editor.
+  // Editing a stored draft: load its saved body and files into the editor.
+  // Inline images its body points at (a signature logo) ride along unseen.
+  const draftInline = useRef<OutgoingAttachment[]>([]);
   useEffect(() => {
     if (state.mode !== 'edit-draft' || !state.draftMessage || !editor || restore) return;
     void api.query('message:body', { messageId: state.draftMessage.id }).then((body) => {
       if (!body) return;
+      const stored = storedAttachments(body);
+      draftInline.current = stored.inline;
+      if (stored.files.length) setAttachments((prev) => [...stored.files, ...prev]);
       const html = body.html ?? `<pre>${(body.text ?? '').replace(/</g, '&lt;')}</pre>`;
       editor.commands.setContent(html);
       editor.commands.focus('end');
@@ -380,27 +390,59 @@ export function Composer({ state, windowed = false }: { state: ComposerState; wi
   const dragDepth = useRef(0);
   const hasFiles = (e: React.DragEvent) => e.dataTransfer.types.includes('Files');
 
-  const addFiles = useCallback((files: FileList | null) => {
-    if (!files) return;
-    for (const file of Array.from(files)) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const dataUrl = reader.result as string;
-        setAttachments((prev) => [
-          ...prev,
-          {
-            filename: file.name,
-            contentType: file.type || 'application/octet-stream',
-            dataBase64: dataUrl.slice(dataUrl.indexOf(',') + 1),
-          },
-        ]);
-      };
-      reader.readAsDataURL(file);
-    }
+  // Files still being attached. Send waits for them: sending mid-read used to
+  // drop the file without a word.
+  const [attaching, setAttaching] = useState(0);
+  const attachingRef = useRef(0);
+  const track = useCallback(<T,>(work: Promise<T>): Promise<T> => {
+    attachingRef.current += 1;
+    setAttaching(attachingRef.current);
+    return work.finally(() => {
+      attachingRef.current -= 1;
+      setAttaching(attachingRef.current);
+    });
   }, []);
+
+  const addFiles = useCallback(
+    (files: FileList | null) => {
+      if (!files) return;
+      for (const file of Array.from(files)) {
+        void track(readAttachment(file)).then(
+          (a) => setAttachments((prev) => [...prev, a]),
+          () => toast.error(`${file.name} couldn't be attached`),
+        );
+      }
+    },
+    [track],
+  );
+
+  // ⌘V of files copied in Finder attaches every one of them.
+  const onPasteFiles = useCallback(
+    (e: React.ClipboardEvent) => {
+      const pending = takePastedFiles(e);
+      if (!pending) return;
+      void track(pending).then(
+        ({ files, skipped }) => {
+          if (files.length) setAttachments((prev) => [...prev, ...files]);
+          const note = skippedNote(skipped);
+          if (note) toast(note);
+        },
+        () => toast.error("The pasted files couldn't be attached"),
+      );
+    },
+    [track],
+  );
+
+  const attachedBytes = attachments.reduce((n, a) => n + attachmentBytes(a), 0);
+  const encodedBytes = encodedAttachmentsSize(attachments);
+  const tooBig = encodedBytes > MESSAGE_SIZE_LIMIT;
 
   const buildDraft = useCallback((): OutgoingDraft | null => {
     if (!account || !editor) return null;
+    if (attachingRef.current > 0) {
+      toast('Still attaching files. Send again in a moment.');
+      return null;
+    }
     const toList = parseAddresses(to);
     if (!toList.length) {
       toast('Add at least one recipient');
@@ -414,34 +456,36 @@ export function Composer({ state, windowed = false }: { state: ComposerState; wi
       editor.commands.focus();
       return null;
     }
+    const html = `<div>${inlineEmailStyles(editor.getHTML())}</div>${signatureBlock(signatureHtml)}${quotedHtml}`;
     return {
       accountId: account.id,
       to: toList,
       cc: parseAddresses(cc),
       bcc: parseAddresses(bcc),
       subject: subject || '(no subject)',
-      html: `<div>${inlineEmailStyles(editor.getHTML())}</div>${signatureBlock(signatureHtml)}${quotedHtml}`,
+      html,
       text: editor.getText() + (signatureHtml ? `\n\n-- \n${signatureText(signatureHtml)}` : ''),
       inReplyToMessageId: state.mode !== 'new' && state.mode !== 'forward' ? state.replyTo?.id : undefined,
       deleteDraftMessageId: state.mode === 'edit-draft' ? state.draftMessage?.id : undefined,
-      attachments,
+      attachments: [...attachments, ...referencedInline(draftInline.current, html)],
     };
   }, [account, editor, to, cc, bcc, subject, quotedHtml, signatureHtml, attachments, state]);
 
   /** Like buildDraft, but without send validation — drafts may be incomplete. */
   const buildLooseDraft = useCallback((): OutgoingDraft | null => {
     if (!account || !editor) return null;
+    const html = `<div>${inlineEmailStyles(editor.getHTML())}</div>${signatureBlock(signatureHtml)}${quotedHtml}`;
     return {
       accountId: account.id,
       to: parseAddresses(to),
       cc: parseAddresses(cc),
       bcc: parseAddresses(bcc),
       subject: subject || '(no subject)',
-      html: `<div>${inlineEmailStyles(editor.getHTML())}</div>${signatureBlock(signatureHtml)}${quotedHtml}`,
+      html,
       text: editor.getText() + (signatureHtml ? `\n\n-- \n${signatureText(signatureHtml)}` : ''),
       inReplyToMessageId: state.mode !== 'new' && state.mode !== 'forward' ? state.replyTo?.id : undefined,
       deleteDraftMessageId: state.mode === 'edit-draft' ? state.draftMessage?.id : undefined,
-      attachments,
+      attachments: [...attachments, ...referencedInline(draftInline.current, html)],
     };
   }, [account, editor, to, cc, bcc, subject, quotedHtml, signatureHtml, attachments, state]);
 
@@ -746,6 +790,7 @@ export function Composer({ state, windowed = false }: { state: ComposerState; wi
           setDragOver(false);
           addFiles(e.dataTransfer.files);
         }}
+        onPasteCapture={onPasteFiles}
       >
         {dragOver && (
           <div className="border-accent bg-surface/90 pointer-events-none absolute inset-1.5 z-50 flex items-center justify-center rounded-xl border-2 border-dashed">
@@ -886,6 +931,25 @@ export function Composer({ state, windowed = false }: { state: ComposerState; wi
           )}
         </div>
 
+        {(attachments.length > 0 || attaching > 0) && (
+          <div
+            className={cn(
+              'flex items-center gap-1.5 px-4 pb-1 text-[11px]',
+              tooBig ? 'text-danger font-medium' : 'text-ink-faint',
+            )}
+          >
+            <Paperclip size={11} />
+            {attaching > 0
+              ? 'Attaching…'
+              : `${attachments.length} ${attachments.length === 1 ? 'file' : 'files'} · ${formatSize(attachedBytes)}`}
+            {tooBig && attaching === 0 && (
+              <span>
+                · about {formatSize(encodedBytes)} once sent, over the 25 MB most mail servers accept. Gmail may
+                refuse it.
+              </span>
+            )}
+          </div>
+        )}
         {attachments.length > 0 && (
           <div className="flex flex-wrap gap-1.5 px-4 pb-2">
             {attachments.map((a, i) => {
@@ -898,7 +962,7 @@ export function Composer({ state, windowed = false }: { state: ComposerState; wi
                   <span className="min-w-0">
                     <span className="block max-w-44 truncate font-medium leading-tight">{a.filename}</span>
                     <span className="text-ink-faint block text-[10px] leading-tight">
-                      {label} · {formatSize(Math.round(a.dataBase64.length * 0.75))}
+                      {label} · {formatSize(attachmentBytes(a))}
                     </span>
                   </span>
                   <button
@@ -919,10 +983,12 @@ export function Composer({ state, windowed = false }: { state: ComposerState; wi
         <footer className="border-hairline flex items-center gap-1 border-t px-3 py-2">
           <button
             onClick={send}
-            className="bg-accent flex h-7 items-center gap-1.5 rounded-l-lg px-3 text-[12px] font-semibold text-white hover:opacity-90"
+            disabled={attaching > 0}
+            title={attaching > 0 ? 'Waiting for files to attach' : undefined}
+            className="bg-accent flex h-7 items-center gap-1.5 rounded-l-lg px-3 text-[12px] font-semibold text-white hover:opacity-90 disabled:opacity-60"
           >
             <Send size={12.5} />
-            Send
+            {attaching > 0 ? 'Attaching…' : 'Send'}
           </button>
           <button
             onClick={() => setShowSendLater(true)}

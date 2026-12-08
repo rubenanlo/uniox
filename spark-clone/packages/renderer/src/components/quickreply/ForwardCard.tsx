@@ -2,7 +2,6 @@ import type { Address, AttachmentMeta, MessageBodyPayload, MessageMeta, Outgoing
 import { Forward, Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { api } from '../../lib/api';
 import { forwardBlock, parseAddressList, prefixedSubject, textToHtml } from '../../lib/quickReply';
 import { cn } from '../../lib/utils';
 import { FileCard } from './Cards';
@@ -43,12 +42,10 @@ export function ForwardCard({
     if (!recipients.length) return void toast('Add who to forward it to');
     setBusy(true);
     const attachments: OutgoingAttachment[] = [];
+    // Sent straight from the downloaded copy: no size cap, nothing copied as text.
     for (const f of files) {
       if (!include.has(f.id) || !f.localPath) continue;
-      const data = await api.query('attachment:data', { localPath: f.localPath });
-      if (data.ok && data.dataBase64) {
-        attachments.push({ filename: f.filename, contentType: f.contentType, dataBase64: data.dataBase64 });
-      } else toast(`${f.filename} couldn’t be attached (${data.error ?? 'unavailable'})`);
+      attachments.push({ filename: f.filename, contentType: f.contentType, storedPath: f.localPath, size: f.size });
     }
     const bodyPart = body ?? { html: null, text: message.snippet };
     onForward(

@@ -18,6 +18,8 @@ export interface ComposerState {
   initialBody?: string;
   /** The same body already formatted (links, lists, bold…), e.g. from the chat reply box. Wins over initialBody. */
   initialBodyHtml?: string;
+  /** Files to start with, e.g. pasted into the chat reply box before it grew into the composer. */
+  initialAttachments?: OutgoingAttachment[];
   /** A half-written draft carried over from another composer (pop-out). */
   restore?: ComposerRestore;
   /**
