@@ -1,8 +1,8 @@
-import { create } from 'zustand';
-import type { Calendar, CalendarEvent, Commands } from '@app/shared';
-import { api } from '../lib/api';
-import { canEditEvent } from '../lib/eventEdit';
-import { seriesId } from '../lib/rrule';
+import { create } from "zustand";
+import type { Calendar, CalendarEvent, Commands } from "@app/shared";
+import { api } from "../lib/api";
+import { canEditEvent } from "../lib/eventEdit";
+import { seriesId } from "../lib/rrule";
 import {
   addDays,
   type CalView,
@@ -13,12 +13,17 @@ import {
   startOfDay,
   startOfMonth,
   startOfWeek,
-} from '../lib/calendarMonth';
+} from "../lib/calendarMonth";
 
 export type RightPaneState =
-  | { kind: 'shortcuts' }
-  | { kind: 'details'; event: CalendarEvent }
-  | { kind: 'form'; draft: EventDraft; returnTo?: RightPaneState; slot?: FreeSlot };
+  | { kind: "shortcuts" }
+  | { kind: "details"; event: CalendarEvent }
+  | {
+      kind: "form";
+      draft: EventDraft;
+      returnTo?: RightPaneState;
+      slot?: FreeSlot;
+    };
 
 /** An open window the Agenda offers for booking. */
 export interface FreeSlot {
@@ -34,7 +39,7 @@ export interface EventDraft {
   startMs: number;
   endMs: number;
   allDay: boolean;
-  eventType: 'default' | 'outOfOffice';
+  eventType: "default" | "outOfOffice";
   rrule?: string;
   location: string;
   description: string;
@@ -45,9 +50,9 @@ export interface EventDraft {
   autoDecline?: boolean;
   color?: string;
   /** Free/busy shown to other calendars; absent = busy. */
-  transparency?: 'opaque' | 'transparent';
+  transparency?: "opaque" | "transparent";
   /** 'google' switches the form into sync-back edit mode; absent = local. */
-  source?: 'local' | 'google';
+  source?: "local" | "google";
 }
 
 const HOUR = 3_600_000;
@@ -59,8 +64,8 @@ let refreshSeq = 0;
 
 /** Anchor appropriate for a view, centred on a day. */
 function anchorFor(view: CalView, dayMs: number): number {
-  if (view === 'month') return startOfMonth(dayMs);
-  return view === 'week' ? startOfWeek(dayMs) : startOfDay(dayMs);
+  if (view === "month") return startOfMonth(dayMs);
+  return view === "week" ? startOfWeek(dayMs) : startOfDay(dayMs);
 }
 
 interface CalendarState {
@@ -88,6 +93,9 @@ interface CalendarState {
   goToday(): void;
   toggleSidebar(): void;
   toggleRightPane(): void;
+  /** Leaving the calendar: tuck the right pane away so the next visit opens
+   *  without it. An open form keeps its unsaved draft. */
+  collapseRightPane(): void;
   /** Agenda's left glass pane folded down to its narrow rail (`/`). Remembered across launches. */
   agendaPaneCollapsed: boolean;
   toggleAgendaPane(): void;
@@ -114,23 +122,23 @@ interface CalendarState {
   /** Returns an error message to show, or null on success. */
   save(draft: EventDraft): Promise<string | null>;
   /** In-place update keeping the event's source (Google events sync upstream). Returns an error to show, or null. */
-  patch(args: Commands['calendar:event:patch']['args']): Promise<string | null>;
+  patch(args: Commands["calendar:event:patch"]["args"]): Promise<string | null>;
   /** Deletes the event (Google events on Google too). Returns an error to show, or null. */
   remove(id: string): Promise<string | null>;
 }
 
-const AGENDA_PANE_KEY = 'calendar:agendaPaneCollapsed';
+const AGENDA_PANE_KEY = "calendar:agendaPaneCollapsed";
 
 function readAgendaPaneCollapsed(): boolean {
   try {
-    return localStorage.getItem(AGENDA_PANE_KEY) === '1';
+    return localStorage.getItem(AGENDA_PANE_KEY) === "1";
   } catch {
     return false;
   }
 }
 
 export const useCalendar = create<CalendarState>((set, get) => ({
-  view: 'agenda',
+  view: "agenda",
   anchor: startOfDay(Date.now()),
   cursor: startOfDay(Date.now()),
   events: [],
@@ -138,8 +146,9 @@ export const useCalendar = create<CalendarState>((set, get) => ({
   sidebarOpen: false,
   rightPaneOpen: false,
   agendaPaneCollapsed: readAgendaPaneCollapsed(),
-  gridPanes: { sidebar: true, right: true },
-  rightPane: { kind: 'shortcuts' },
+  // The right pane (shortcuts) starts tucked away; ⌘/ slides it in.
+  gridPanes: { sidebar: true, right: false },
+  rightPane: { kind: "shortcuts" },
   calendarsOpen: false,
   planner: null,
   setPlanner: (planner) => set({ planner }),
@@ -152,15 +161,19 @@ export const useCalendar = create<CalendarState>((set, get) => ({
       if (view === s.view) return next;
       // Into Agenda: remember the grid's panes and tuck both away (opening an
       // event still slides the right pane in). Out of it: put them back.
-      if (view === 'agenda')
+      if (view === "agenda")
         return {
           ...next,
           gridPanes: { sidebar: s.sidebarOpen, right: s.rightPaneOpen },
           sidebarOpen: false,
           rightPaneOpen: false,
         };
-      if (s.view === 'agenda')
-        return { ...next, sidebarOpen: s.gridPanes.sidebar, rightPaneOpen: s.gridPanes.right };
+      if (s.view === "agenda")
+        return {
+          ...next,
+          sidebarOpen: s.gridPanes.sidebar,
+          rightPaneOpen: s.gridPanes.right,
+        };
       return next;
     });
     get().refresh();
@@ -171,8 +184,11 @@ export const useCalendar = create<CalendarState>((set, get) => ({
     // mustn't snap back to Sunday on click); anything else re-anchors.
     set((s) => {
       const { start, end } = rangeForView(s.view, s.anchor);
-      const visible = s.view !== 'month' && day >= start && day < end;
-      return { cursor: day, anchor: visible ? s.anchor : anchorFor(s.view, day) };
+      const visible = s.view !== "month" && day >= start && day < end;
+      return {
+        cursor: day,
+        anchor: visible ? s.anchor : anchorFor(s.view, day),
+      };
     });
     get().refresh();
   },
@@ -188,39 +204,59 @@ export const useCalendar = create<CalendarState>((set, get) => ({
     const { start, end } = rangeForView(s.view, anchor);
     // Snapping to `start` in month view lands on a dimmed previous-month cell
     // (gridStart); anchor the cursor to the first of the new month instead.
-    const fallback = s.view === 'month' ? startOfDay(anchor) : start;
+    const fallback = s.view === "month" ? startOfDay(anchor) : start;
     const cursor = s.cursor >= start && s.cursor < end ? s.cursor : fallback;
     set({ anchor, cursor });
     s.refresh();
   },
   shiftDays: (n) => {
     const s = get();
-    if (!n || s.view === 'month') return;
+    if (!n || s.view === "month") return;
     const anchor = addDays(s.anchor, n);
     const { start, end, days } = rangeForView(s.view, anchor);
     // Keep the cursor on screen so the arrow keys carry on from what's visible.
-    const cursor = s.cursor < start ? start : s.cursor >= end ? days[days.length - 1]! : s.cursor;
+    const cursor =
+      s.cursor < start
+        ? start
+        : s.cursor >= end
+          ? days[days.length - 1]!
+          : s.cursor;
     set({ anchor, cursor });
     // The swipe renders a day either side of the range; re-query only once
     // that leaves the padded span already loaded.
-    if (addDays(start, -1) < fetched.start || addDays(end, 1) > fetched.end) s.refresh();
+    if (addDays(start, -1) < fetched.start || addDays(end, 1) > fetched.end)
+      s.refresh();
   },
   goToday: () => get().setCursor(Date.now()),
 
   toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
   toggleRightPane: () => set((s) => ({ rightPaneOpen: !s.rightPaneOpen })),
+  collapseRightPane: () =>
+    set((s) =>
+      s.rightPane.kind === "form"
+        ? {}
+        : {
+            rightPaneOpen: false,
+            gridPanes: { ...s.gridPanes, right: false },
+            rightPane: { kind: "shortcuts" },
+          },
+    ),
   toggleAgendaPane: () =>
     set((s) => {
       const agendaPaneCollapsed = !s.agendaPaneCollapsed;
       try {
-        localStorage.setItem(AGENDA_PANE_KEY, agendaPaneCollapsed ? '1' : '0');
+        localStorage.setItem(AGENDA_PANE_KEY, agendaPaneCollapsed ? "1" : "0");
       } catch {
         // Storage can be unavailable (tests, private contexts): the toggle still works for this run.
       }
       return { agendaPaneCollapsed };
     }),
   openDetails: (event) =>
-    set({ rightPane: { kind: 'details', event }, rightPaneOpen: true, pendingMove: null }),
+    set({
+      rightPane: { kind: "details", event },
+      rightPaneOpen: true,
+      pendingMove: null,
+    }),
   openForm: (partial, returnTo) => {
     // A new event, in any view, opens Find a time with the invite details
     // instead of the side form (edits and drag reschedules keep the form).
@@ -232,15 +268,16 @@ export const useCalendar = create<CalendarState>((set, get) => ({
       pendingMove: null, // beginReschedule re-sets it after opening the form
       rightPaneOpen: true,
       rightPane: {
-        kind: 'form',
+        kind: "form",
         draft: {
-          calendarId: s.calendars.find((c) => c.accountId)?.id ?? 'local-default',
-          title: '',
+          calendarId:
+            s.calendars.find((c) => c.accountId)?.id ?? "local-default",
+          title: "",
           allDay: false,
-          eventType: 'default',
-          location: '',
-          description: '',
-          meetingUrl: '',
+          eventType: "default",
+          location: "",
+          description: "",
+          meetingUrl: "",
           ...partial,
         },
         returnTo,
@@ -255,14 +292,21 @@ export const useCalendar = create<CalendarState>((set, get) => ({
     // silently drop earlier occurrences. Google ids contain ':' and never
     // expand, so they must not go through seriesId.
     const base =
-      event.source === 'local'
+      event.source === "local"
         ? (s.events.find((e) => e.id === seriesId(event.id)) ?? event)
         : event;
-    s.openForm(draftFromEvent(base), { kind: 'details', event: base });
+    s.openForm(draftFromEvent(base), { kind: "details", event: base });
   },
   bookSlot: (slot) => {
-    get().openForm({ startMs: slot.startMs, endMs: Math.min(slot.endMs, slot.startMs + HOUR) });
-    set((s) => (s.rightPane.kind === 'form' ? { rightPane: { ...s.rightPane, slot } } : {}));
+    get().openForm({
+      startMs: slot.startMs,
+      endMs: Math.min(slot.endMs, slot.startMs + HOUR),
+    });
+    set((s) =>
+      s.rightPane.kind === "form"
+        ? { rightPane: { ...s.rightPane, slot } }
+        : {},
+    );
   },
   beginReschedule: (event, startMs, endMs) => {
     get().openForm({ ...draftFromEvent(event), startMs, endMs });
@@ -273,11 +317,12 @@ export const useCalendar = create<CalendarState>((set, get) => ({
   // Cancelling also reverts any in-review drag.
   closePane: () =>
     set((s) => {
-      const back = s.rightPane.kind === 'form' ? s.rightPane.returnTo : undefined;
+      const back =
+        s.rightPane.kind === "form" ? s.rightPane.returnTo : undefined;
       return {
         pendingMove: null,
-        rightPane: back ?? { kind: 'shortcuts' },
-        ...(!back && s.view === 'agenda' && { rightPaneOpen: false }),
+        rightPane: back ?? { kind: "shortcuts" },
+        ...(!back && s.view === "agenda" && { rightPaneOpen: false }),
       };
     }),
 
@@ -287,42 +332,44 @@ export const useCalendar = create<CalendarState>((set, get) => ({
     fetched = { start, end };
     const seq = ++refreshSeq;
     void api
-      .query('calendar:events', { startMs: start, endMs: end })
+      .query("calendar:events", { startMs: start, endMs: end })
       .then((events) => {
         if (seq === refreshSeq) set({ events });
       })
       .catch(() => {});
   },
   loadCalendars: async () => {
-    const calendars = await api.query('calendar:list', undefined);
+    const calendars = await api.query("calendar:list", undefined);
     set({ calendars });
   },
   setCalendarVisible: (id, visible) => {
     set((s) => ({
       calendars: s.calendars.map((c) => (c.id === id ? { ...c, visible } : c)),
     }));
-    void api.command('calendar:setVisible', { id, visible }).then(() => get().refresh());
+    void api
+      .command("calendar:setVisible", { id, visible })
+      .then(() => get().refresh());
   },
   // Returns an error message to show, or null on success. The delta from the
   // worker's reconcile refreshes calendars + events, but reload here too so the
   // sidebar updates immediately even if the delta is missed.
   subscribeCalendar: async (accountId, email) => {
-    const res = await api.command('calendar:subscribe', { accountId, email });
-    if (!res.ok) return res.error ?? 'Could not add that calendar.';
+    const res = await api.command("calendar:subscribe", { accountId, email });
+    if (!res.ok) return res.error ?? "Could not add that calendar.";
     await get().loadCalendars();
     get().refresh();
     return null;
   },
   unsubscribeCalendar: async (id) => {
-    const res = await api.command('calendar:unsubscribe', { id });
-    if (!res.ok) return res.error ?? 'Could not unsubscribe.';
+    const res = await api.command("calendar:unsubscribe", { id });
+    if (!res.ok) return res.error ?? "Could not unsubscribe.";
     await get().loadCalendars();
     get().refresh();
     return null;
   },
 
   save: async (draft) => {
-    const res = await api.command('calendar:event:save', {
+    const res = await api.command("calendar:event:save", {
       event: {
         id: draft.id,
         calendarId: draft.calendarId,
@@ -341,26 +388,26 @@ export const useCalendar = create<CalendarState>((set, get) => ({
         autoDecline: draft.autoDecline,
       },
     });
-    if (!res.ok) return res.error ?? 'Could not save the event.';
-    set({ rightPane: { kind: 'shortcuts' }, pendingMove: null });
+    if (!res.ok) return res.error ?? "Could not save the event.";
+    set({ rightPane: { kind: "shortcuts" }, pendingMove: null });
     get().refresh();
     return null;
   },
   patch: async (args) => {
-    const res = await api.command('calendar:event:patch', args);
+    const res = await api.command("calendar:event:patch", args);
     set({ pendingMove: null });
     if (!res.ok) {
       get().refresh(); // snap the chip back to the stored time
-      return res.error ?? 'Could not update the event.';
+      return res.error ?? "Could not update the event.";
     }
-    set({ rightPane: { kind: 'shortcuts' } });
+    set({ rightPane: { kind: "shortcuts" } });
     get().refresh();
     return null;
   },
   remove: async (id) => {
-    const res = await api.command('calendar:event:delete', { id });
-    if (!res.ok) return res.error ?? 'Could not delete the event.';
-    set({ rightPane: { kind: 'shortcuts' }, pendingMove: null });
+    const res = await api.command("calendar:event:delete", { id });
+    if (!res.ok) return res.error ?? "Could not delete the event.";
+    set({ rightPane: { kind: "shortcuts" }, pendingMove: null });
     get().refresh();
     return null;
   },
@@ -371,11 +418,12 @@ export function wireCalendar(): () => void {
   useCalendar.getState().refresh();
   void useCalendar.getState().loadCalendars();
   return api.onDelta((e) => {
-    if (e.kind === 'calendar-changed') {
+    if (e.kind === "calendar-changed") {
       useCalendar.getState().refresh();
       void useCalendar.getState().loadCalendars();
     }
-    if (e.kind === 'accounts-changed') void useCalendar.getState().loadCalendars();
+    if (e.kind === "accounts-changed")
+      void useCalendar.getState().loadCalendars();
   });
 }
 
@@ -389,26 +437,26 @@ export function draftFromEvent(e: CalendarEvent): EventDraft {
     allDay: e.allDay,
     eventType: e.eventType,
     rrule: e.rrule,
-    location: e.location ?? '',
-    description: e.description ?? '',
-    meetingUrl: e.meetingUrl ?? '',
+    location: e.location ?? "",
+    description: e.description ?? "",
+    meetingUrl: e.meetingUrl ?? "",
     color: e.color,
     transparency: e.transparency,
-    source: e.source === 'google' ? 'google' : 'local',
+    source: e.source === "google" ? "google" : "local",
   };
 }
 
 export function newDraft(dayMs: number, calendars: Calendar[]): EventDraft {
   const day = startOfDay(dayMs);
   return {
-    calendarId: calendars.find((c) => c.accountId)?.id ?? 'local-default',
-    title: '',
+    calendarId: calendars.find((c) => c.accountId)?.id ?? "local-default",
+    title: "",
     startMs: day + 9 * HOUR,
     endMs: day + 10 * HOUR,
     allDay: false,
-    eventType: 'default',
-    location: '',
-    description: '',
-    meetingUrl: '',
+    eventType: "default",
+    location: "",
+    description: "",
+    meetingUrl: "",
   };
 }
