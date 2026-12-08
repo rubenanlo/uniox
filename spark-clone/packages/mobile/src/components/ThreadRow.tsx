@@ -2,6 +2,7 @@ import { Archive, Clock, MailOpen, Paperclip, Pin } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { MobileThread } from '../data/types';
 import { displayName, firstName, listTime } from '../lib/format';
+import { EDGE } from '../lib/gestures';
 import { go } from '../lib/router';
 import { useStore } from '../lib/store';
 import { Avatar, Highlight } from './ui';
@@ -91,7 +92,7 @@ export function ThreadRow({
     if (leaving) return;
     dragged.current = false;
     // The left edge belongs to the back gesture.
-    if (e.pointerType === 'touch' && e.clientX <= 28 && dx === 0) return;
+    if (e.pointerType === 'touch' && e.clientX <= EDGE && dx === 0) return;
     start.current = {
       x: e.clientX,
       y: e.clientY,
