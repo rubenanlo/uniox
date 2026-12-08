@@ -830,6 +830,24 @@ function QuickReply({
 }
 
 /** Hours since the newest message from someone else, when it waits on you. */
+/** The Mac's name bolt: lit when the sender is Priority; a tap adds or removes them
+ *  (shared with the Mac through Gmail's Uniox/Priority label). */
+function PriorityBolt({ who }: { who: Address }) {
+  const on = useStore((s) => s.prioritySenders.includes(who.email.toLowerCase()));
+  const setPriority = useStore((s) => s.setPriority);
+  const name = displayName(who);
+  return (
+    <button
+      className={`te-bolt${on ? ' on' : ''}`}
+      aria-pressed={on}
+      aria-label={on ? `${name} is Priority. Remove` : `Make ${name} Priority`}
+      onClick={() => void setPriority(who, !on)}
+    >
+      <Zap size={15} strokeWidth={2.4} fill={on ? 'currentColor' : 'none'} />
+    </button>
+  );
+}
+
 function waitingHours(messages: MobileMessage[]): number | null {
   const last = messages[messages.length - 1];
   if (!last || last.fromMe) return null;
@@ -954,6 +972,7 @@ function ConversationE({
               {displayName(who)}
               {h != null &&
                 ` · waiting ${h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : `${Math.round(h)} h`}`}
+              {who && !mine.has(who.email.toLowerCase()) && <PriorityBolt who={who} />}
             </p>
           </div>
         </div>

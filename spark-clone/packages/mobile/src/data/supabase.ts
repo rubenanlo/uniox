@@ -220,6 +220,14 @@ export function supabaseApi(url: string, anonKey: string): UnioxApi {
       if (e2) throw e2;
       return { thread: toThread(t as ThreadRow), messages: (m as MessageRow[]).map(toMessage) };
     },
+    async prioritySenders() {
+      const { data, error } = await sb.from('priority_senders').select('email');
+      if (error) throw error;
+      return (data as { email: string }[]).map((r) => r.email);
+    },
+    async setPrioritySender(email, priority) {
+      await fn('mail', { action: 'setPrioritySender', email, priority });
+    },
     async act(threadId: string, action: ThreadAction) {
       await fn('mail', { ...action, action: action.kind, threadId });
     },
