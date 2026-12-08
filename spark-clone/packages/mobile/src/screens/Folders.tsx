@@ -104,9 +104,8 @@ export function FolderList({ folder }: { folder: FolderKey }) {
       <div className="screen">
         <FolderTabs on={folder} count={count} />
         <div className="pad">
-          <div className="bigtitle">{meta?.label ?? folder}</div>
           {!loading && !!count && (
-            <div className="muted" style={{ fontSize: 15, marginTop: 2 }}>
+            <div className="muted" style={{ fontSize: 14, marginTop: 12 }}>
               {count} {count === 1 ? 'email' : 'emails'}
               {folder === 'snoozed' ? ' · soonest back first' : ' · newest first'}
             </div>
