@@ -9,6 +9,7 @@ import { AiMark, Spinner } from '../components/ui';
 import { clearKeptDraft, keepDraft, takeKeptDraft } from '../lib/draftKeep';
 import { clock12, displayName, firstName } from '../lib/format';
 import { back, go, useRoute } from '../lib/router';
+import { openSearch } from '../lib/search';
 import { describeSlots, freeSlots } from '../lib/slots';
 import { useStore } from '../lib/store';
 import { replyTo, reSubject } from './Thread';
@@ -197,7 +198,10 @@ export function Composer() {
       ...(html ? { html } : {}),
     });
     showToast({ text: 'Draft kept. Open Write to come back to it' });
-    go(path);
+    if (path === 'search') {
+      go('inbox');
+      openSearch();
+    } else go(path);
   };
   const canSend =
     recipients.length > 0 &&

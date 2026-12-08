@@ -25,6 +25,7 @@ import { usePullRefresh } from '../lib/gestures';
 import { useGists } from '../lib/gists';
 import { go, useRoute } from '../lib/router';
 import { useStore } from '../lib/store';
+import { SearchList } from './SearchList';
 import { useNow } from '../lib/useNow';
 import './inbox.css';
 
@@ -68,6 +69,7 @@ export function Inbox() {
   const route = useRoute();
   const bundle = route.query.get('bundle') as Category | null;
   const folder = route.query.get('folder') as FolderKey | null;
+  if (route.query.get('search')) return <SearchList key={route.query.toString()} />;
   if (folder && FOLDERS.some((f) => f.key === folder))
     return <FolderList key={folder} folder={folder} />;
   // Separate components: the main Inbox uses hooks the bundle list doesn't, so

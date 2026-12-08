@@ -1,8 +1,10 @@
 import { useEffect } from 'react';
+import { SearchModal } from './components/SearchModal';
 import { Spinner, Toast } from './components/ui';
 import { useEdgeBack } from './lib/gestures';
 import { useIdleHome } from './lib/idleHome';
 import { go, useRoute } from './lib/router';
+import { openSearch } from './lib/search';
 import { useStore } from './lib/store';
 import { useTheme } from './lib/theme';
 import { Assistant } from './screens/Assistant';
@@ -11,7 +13,6 @@ import { Composer } from './screens/Composer';
 import { Home } from './screens/Home';
 import { Inbox } from './screens/Inbox';
 import { Notifications } from './screens/Notifications';
-import { Search } from './screens/Search';
 import { Settings } from './screens/Settings';
 import { ThreadScreen } from './screens/Thread';
 import { Welcome } from './screens/Welcome';
@@ -41,7 +42,13 @@ export function App() {
     const at = route.path[0];
     if (!me && at !== 'welcome') go('welcome', true);
     if (me && (!at || at === 'welcome' || at === 'auth')) go('home', true);
-  }, [ready, me, route.path]);
+    // Search is a modal now; an old #/search link opens it over Home.
+    if (me && at === 'search') {
+      const text = route.query.get('q') ?? '';
+      go('home', true);
+      openSearch({ text });
+    }
+  }, [ready, me, route.path, route.query]);
 
   if (!ready) {
     return (
@@ -76,9 +83,6 @@ export function App() {
       case 'calendar':
         screen = <CalendarScreen />;
         break;
-      case 'search':
-        screen = <Search />;
-        break;
       case 'settings':
         screen = <Settings />;
         break;
@@ -95,6 +99,7 @@ export function App() {
       {!online && (
         <div className="offline-pill">Offline{queued ? ` · ${queued} waiting to send` : ''}</div>
       )}
+      {me && <SearchModal />}
       <Toast />
     </div>
   );

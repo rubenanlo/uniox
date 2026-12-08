@@ -150,3 +150,10 @@
 .ftabs button.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; border-radius: 3px;
   background: linear-gradient(90deg, var(--aqua), var(--azure), var(--violet)); }
 .ftabs button:active { opacity: .6; }
+
+/* Search results (SearchList): filter chips with their own × */
+.sl-chips { padding: 6px 24px 10px; }
+.sl-chip { padding: 0 4px 0 12px; gap: 2px; background: var(--accent-soft); color: var(--accent); border-color: transparent; font-weight: 600; }
+.sl-chip button { color: inherit; font: inherit; height: 100%; display: inline-flex; align-items: center; }
+.sl-chip button + button { width: 24px; justify-content: center; opacity: .7; }
+.sl-add { border-style: dashed; color: var(--muted); background: transparent; }

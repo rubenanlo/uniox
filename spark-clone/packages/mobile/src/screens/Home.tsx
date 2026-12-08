@@ -20,6 +20,7 @@ import {
   startOfDay,
 } from "../lib/format";
 import { go } from "../lib/router";
+import { openSearch } from "../lib/search";
 import { useStore } from "../lib/store";
 import { useNow } from "../lib/useNow";
 import "./home.css";
@@ -73,7 +74,7 @@ const PULL_GO = 90;
 /**
  * Pull the Home down to search. Vertical drags anywhere outside the two
  * sideways scrollers move the page with some resistance and grow a glass
- * search bubble under the navbar; letting go past PULL_GO opens Search.
+ * search bubble under the navbar; letting go past PULL_GO opens the search modal.
  * Styles are written straight to the nodes so a drag never re-renders Home.
  */
 function usePullToSearch(enabled: boolean) {
@@ -130,7 +131,7 @@ function usePullToSearch(enabled: boolean) {
       const go_ = g.axis === "y" && pulled >= PULL_GO;
       g = null;
       reset();
-      if (go_) go("search");
+      if (go_) openSearch();
     };
     // A pull that ends on a button must not also tap it.
     const click = (e: MouseEvent) => {
@@ -520,7 +521,7 @@ export function Home() {
             </span>{" "}
             or pull down to{" "}
             <span className="hz-nb">
-              <button className="hz-w" onClick={() => go("search")}>
+              <button className="hz-w" onClick={() => openSearch()}>
                 search
               </button>
               .
