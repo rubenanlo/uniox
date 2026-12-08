@@ -17,6 +17,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { Address, Category, InviteInfo, MobileAccount, MobileThread } from '../data/types';
 import { InviteRow } from '../components/InviteRow';
 import { ThreadRow } from '../components/ThreadRow';
+import { FOLDERS, FolderList, FolderTabs, type FolderKey } from './Folders';
 import { AskSheet } from '../components/AskSheet';
 import { Avatar, Empty, Spinner, TabBar } from '../components/ui';
 import { displayName, firstName, listTime } from '../lib/format';
@@ -66,6 +67,9 @@ const PER_SECTION = 10;
 export function Inbox() {
   const route = useRoute();
   const bundle = route.query.get('bundle') as Category | null;
+  const folder = route.query.get('folder') as FolderKey | null;
+  if (folder && FOLDERS.some((f) => f.key === folder))
+    return <FolderList key={folder} folder={folder} />;
   // Separate components: the main Inbox uses hooks the bundle list doesn't, so
   // switching between them inside one component crashed React (blank screen).
   return bundle ? <BundleList key={bundle} bundle={bundle} /> : <InboxMain />;
@@ -420,6 +424,7 @@ function InboxMain() {
             <RefreshCw size={17} style={{ transform: `rotate(${pull * 5}deg)` }} />
           )}
         </div>
+        <FolderTabs on="inbox" />
         <div className="ib-head">
           <div className="ib-top">
             <div className="eyebrow">

@@ -138,3 +138,15 @@
 .ib-sect-ic.needs { color: var(--accent); }
 .ib-sect-ic.prio { color: var(--violet); }
 .ib-sect-act { margin-left: auto; padding: 6px 0 6px 12px; font-size: 13px; font-weight: 600; color: var(--accent); }
+/* Folders as a tab row across the top, like the Mac's notification tabs. */
+.ftabs { position: sticky; top: 0; z-index: 5; display: flex; gap: 22px; overflow-x: auto; scrollbar-width: none;
+  margin-top: calc(-1 * var(--top-clear)); padding: calc(var(--top-clear) + 4px) 24px 0; background: color-mix(in srgb, var(--app) 82%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); border-bottom: 1px solid var(--hair); }
+.ftabs::-webkit-scrollbar { display: none; }
+.ftabs { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 28px), transparent); }
+.ftabs button { position: relative; flex: none; padding: 8px 0 11px; font-size: 16px; color: var(--muted); white-space: nowrap; }
+.ftabs button .n { margin-left: 5px; font-size: 14px; color: var(--muted); font-weight: 400; }
+.ftabs button.on { color: var(--ink); font-weight: 600; }
+.ftabs button.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; border-radius: 3px;
+  background: linear-gradient(90deg, var(--aqua), var(--azure), var(--violet)); }
+.ftabs button:active { opacity: .6; }

@@ -2,6 +2,9 @@ import type {
   AssistantTurn,
   ComposeDraft,
   FirstRead,
+  GmailDraft,
+  GmailDraftFull,
+  MobileAttachment,
   MobileAccount,
   MobileCalendar,
   MobileEvent,
@@ -11,6 +14,16 @@ import type {
   SearchResults,
   SharedSettings,
 } from './types';
+
+/** Mail folders besides the Inbox (drafts are listed separately). */
+export type Folder = 'pinned' | 'snoozed' | 'done' | 'sent' | 'trash' | 'spam';
+/** A meeting with its name, for Find a time. Title is '' where Google hides it. */
+export type NamedBlock = { startMs: number; endMs: number; title: string };
+export type FreeBusy = {
+  me: string;
+  busy: Record<string, { startMs: number; endMs: number }[] | null>;
+  events?: Record<string, NamedBlock[]>;
+};
 
 export interface AiKeyStatus {
   set: boolean;
@@ -31,6 +44,16 @@ export type ThreadAction =
  * `mockApi` (sample data, used for demos and when Supabase isn't configured)
  * and `supabaseApi` (the real backend).
  */
+export interface EventPatch {
+  title?: string;
+  startMs?: number;
+  endMs?: number;
+  /** The full guest list (you left out); Google emails whoever is added or removed. */
+  attendees?: { email: string; name?: string }[];
+  /** true adds a Meet link, false removes it. */
+  addMeet?: boolean;
+}
+
 export interface UnioxApi {
   readonly kind: 'mock' | 'supabase';
   /** Signed-in user's email, or null when signed out. */
@@ -44,6 +67,11 @@ export interface UnioxApi {
   syncNow(): Promise<void>;
 
   threads(opts: { accountId?: string; limit?: number }): Promise<MobileThread[]>;
+  /** Threads in a folder other than the Inbox, newest first (Snoozed: soonest back first). */
+  /** Gmail drafts of every account, newest first. */
+  drafts(): Promise<GmailDraft[]>;
+  draft(accountId: string, id: string): Promise<GmailDraftFull>;
+  folder(name: Folder, opts?: { accountId?: string; limit?: number }): Promise<MobileThread[]>;
   thread(id: string): Promise<{ thread: MobileThread; messages: MobileMessage[] }>;
   act(threadId: string, action: ThreadAction): Promise<void>;
   send(draft: ComposeDraft): Promise<void>;
@@ -52,13 +80,14 @@ export interface UnioxApi {
   rsvp(eventId: string, accountId: string, answer: RsvpAnswer): Promise<void>;
   /** Propose a new time to the organizer (iTIP COUNTER, like Gmail). */
   proposeTime(eventId: string, startMs: number, endMs: number, label: string): Promise<void>;
-  /** Busy blocks per email (null = not visible to you); `me` is your own address. */
-  freeBusy(
-    accountId: string,
-    emails: string[],
-    fromMs: number,
-    toMs: number,
-  ): Promise<{ me: string; busy: Record<string, { startMs: number; endMs: number }[] | null> }>;
+  /** A received file's bytes, for the viewer and the share sheet. */
+  attachment(messageId: string, attachment: MobileAttachment): Promise<Blob>;
+  /**
+   * Busy blocks per email (null = not visible to you); `me` is your own address.
+   * `events` names the meetings where Google shares details: always yours, and
+   * a colleague's when their calendar shares event details with you.
+   */
+  freeBusy(accountId: string, emails: string[], fromMs: number, toMs: number): Promise<FreeBusy>;
   /** The calendars of each account you can write to (e.g. a "Family" calendar next to the main one). */
   calendars(): Promise<MobileCalendar[]>;
   createEvent(input: {
@@ -72,6 +101,10 @@ export interface UnioxApi {
     /** Guests to invite; Google emails them the invite. */
     attendees?: { email: string; name?: string }[];
   }): Promise<void>;
+  /** Change an event you organize; guests get Google's update email. */
+  updateEvent(eventId: string, patch: EventPatch): Promise<void>;
+  /** Delete an event you organize; guests get Google's cancellation. */
+  deleteEvent(eventId: string): Promise<void>;
 
   /** Priority senders, shared with the Mac through Gmail's Uniox/Priority label (lowercased). */
   prioritySenders(): Promise<string[]>;

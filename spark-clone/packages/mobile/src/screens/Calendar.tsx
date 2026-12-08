@@ -1,4 +1,15 @@
-import { Bell, Check, HelpCircle, MapPin, Text, Users, Video, X } from 'lucide-react';
+import {
+  Bell,
+  Check,
+  HelpCircle,
+  MapPin,
+  Pencil,
+  Text,
+  Trash2,
+  Users,
+  Video,
+  X,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MobileEvent, RsvpAnswer } from '../data/types';
 import { AiMark, AvatarStack, CloseButton, Sheet, TabBar, Toggle } from '../components/ui';
@@ -11,6 +22,7 @@ import {
   startOfWeek,
   timeRange,
 } from '../lib/format';
+import { EditEventSheet } from './EventEdit';
 import { useSwipeStep } from '../lib/gestures';
 import { go, useRoute } from '../lib/router';
 import { useStore } from '../lib/store';
@@ -66,7 +78,8 @@ export function CalendarScreen() {
   const screenRef = useRef<HTMLDivElement>(null);
   useSwipeStep(
     screenRef,
-    () => Array.from(screenRef.current?.querySelectorAll<HTMLElement>('.cal > :not(.cal-top)') ?? []),
+    () =>
+      Array.from(screenRef.current?.querySelectorAll<HTMLElement>('.cal > :not(.cal-top)') ?? []),
     view === 'list' || openId || creating
       ? null
       : (dir) => {
@@ -166,7 +179,10 @@ function ListView({ events, now }: { events: MobileEvent[]; now: number }) {
           <div className="sect">
             <span className="eyebrow">
               {dayLabel(g.day)} ·{' '}
-              {new Date(g.day).toLocaleDateString([], { month: 'short', day: 'numeric' })}
+              {new Date(g.day).toLocaleDateString([], {
+                month: 'short',
+                day: 'numeric',
+              })}
             </span>
           </div>
           {g.items.map((e) => (
@@ -209,8 +225,9 @@ function EventSheet({
   onClose: () => void;
   onChanged: () => void;
 }) {
-  const { api, showToast, threads } = useStore();
+  const { api, showToast, threads, accounts } = useStore();
   const [answer, setAnswer] = useState<RsvpAnswer | null>(ev.myAnswer);
+  const [mode, setMode] = useState<'view' | 'edit' | 'delete'>('view');
   const related = threads.find(
     (t) =>
       t.priority && t.unreadCount > 0 && ev.attendees.some((a) => a.email === t.lastFrom?.email),
@@ -226,18 +243,59 @@ function EventSheet({
       showToast({ text: (e as Error).message });
     }
   };
-  const isOrganizer = !ev.organizer || ev.attendees.length === 0;
+  const isOrganizer =
+    !ev.organizer ||
+    ev.attendees.length === 0 ||
+    accounts.some((a) => a.email.toLowerCase() === ev.organizer?.email.toLowerCase());
+  const guests = ev.attendees.filter(
+    (a) => !accounts.some((m) => m.email.toLowerCase() === a.email.toLowerCase()),
+  ).length;
+  const remove = async () => {
+    try {
+      await api.deleteEvent(ev.id);
+      showToast({
+        text: guests ? 'Event deleted. Guests were told.' : 'Event deleted',
+      });
+      onChanged();
+      onClose();
+    } catch (e) {
+      showToast({ text: (e as Error).message });
+      setMode('view');
+    }
+  };
+  if (mode === 'edit')
+    return (
+      <EditEventSheet
+        ev={ev}
+        onClose={() => setMode('view')}
+        onSaved={() => (onChanged(), onClose())}
+      />
+    );
   return (
     <Sheet onClose={onClose}>
       <div className="sheet-body" style={{ padding: '8px 22px 22px' }}>
         <div className="row-flex" style={{ justifyContent: 'space-between' }}>
           <div className="row-flex muted" style={{ fontSize: 13 }}>
-            <span style={{ width: 12, height: 12, borderRadius: 4, background: ev.color }} />
+            <span
+              style={{
+                width: 12,
+                height: 12,
+                borderRadius: 4,
+                background: ev.color,
+              }}
+            />
             {ev.calendarName}
           </div>
           <CloseButton onClick={onClose} />
         </div>
-        <div style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-.02em', marginTop: 4 }}>
+        <div
+          style={{
+            fontSize: 26,
+            fontWeight: 700,
+            letterSpacing: '-.02em',
+            marginTop: 4,
+          }}
+        >
           {ev.title}
         </div>
         <div className="muted" style={{ fontSize: 16, marginTop: 6 }}>
@@ -254,6 +312,37 @@ function EventSheet({
             <Video size={19} /> Join {ev.meetingUrl.includes('zoom') ? 'Zoom' : 'Google Meet'}
           </a>
         )}
+        {isOrganizer && !ev.allDay && !ev.free && mode === 'view' && (
+          <div className="row-flex" style={{ gap: 10, marginTop: 10 }}>
+            <button className="btn soft" style={{ flex: 1 }} onClick={() => setMode('edit')}>
+              <Pencil size={17} /> Edit
+            </button>
+            <button
+              className="btn soft"
+              style={{ flex: 1, color: 'var(--danger, #d4386c)' }}
+              onClick={() => setMode('delete')}
+            >
+              <Trash2 size={17} /> Delete
+            </button>
+          </div>
+        )}
+        {mode === 'delete' && (
+          <div className="ev-confirm">
+            <div style={{ fontSize: 15, lineHeight: 1.4 }}>
+              {guests
+                ? `Delete “${ev.title}” for everyone? ${guests === 1 ? 'Your guest gets' : `All ${guests} guests get`} a cancellation.`
+                : `Delete “${ev.title}”?`}
+            </div>
+            <div className="row-flex" style={{ gap: 10, marginTop: 12 }}>
+              <button className="btn soft" style={{ flex: 1 }} onClick={() => setMode('view')}>
+                Keep
+              </button>
+              <button className="btn danger" style={{ flex: 1 }} onClick={() => void remove()}>
+                <Trash2 size={17} /> Delete
+              </button>
+            </div>
+          </div>
+        )}
         {!isOrganizer && (
           <div className="row-flex" style={{ gap: 10, marginTop: 10 }}>
             {(
@@ -269,7 +358,10 @@ function EventSheet({
                 style={{
                   flex: 1,
                   ...(answer === k
-                    ? { background: `color-mix(in srgb, ${c} 18%, transparent)`, color: c }
+                    ? {
+                        background: `color-mix(in srgb, ${c} 18%, transparent)`,
+                        color: c,
+                      }
                     : {}),
                 }}
                 onClick={() => void rsvp(k)}
@@ -280,7 +372,13 @@ function EventSheet({
           </div>
         )}
         <div
-          style={{ marginTop: 20, display: 'flex', flexDirection: 'column', gap: 16, fontSize: 15 }}
+          style={{
+            marginTop: 20,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 16,
+            fontSize: 15,
+          }}
         >
           {ev.attendees.length > 0 && (
             <div className="row-flex muted" style={{ gap: 14 }}>
@@ -354,7 +452,9 @@ function NewEventSheet({
   const [time, setTime] = useState('10:00');
   const [mins, setMins] = useState(30);
   const [meet, setMeet] = useState(true);
-  const [where, setWhere] = useState<CalendarPick>({ accountId: accounts[0]?.id ?? '' });
+  const [where, setWhere] = useState<CalendarPick>({
+    accountId: accounts[0]?.id ?? '',
+  });
   const [picking, setPicking] = useState(false);
   const groups = useCalendarGroups();
   const choices = groups.reduce((n, g) => n + 1 + g.others.length, 0);

@@ -1,9 +1,11 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { dedupeMirroredEvents } from '@app/shared';
-import type { ThreadAction, UnioxApi } from './api';
+import type { FreeBusy, ThreadAction, UnioxApi } from './api';
 import { bodyText } from '../lib/bodyText';
 import {
   DEFAULT_SETTINGS,
+  type GmailDraft,
+  type GmailDraftFull,
   type MobileAccount,
   type MobileEvent,
   type MobileMessage,
@@ -211,6 +213,29 @@ export function supabaseApi(url: string, anonKey: string): UnioxApi {
       if (error) throw error;
       return (data as ThreadRow[]).map(toThread);
     },
+    async drafts() {
+      return await fn<GmailDraft[]>('mail', { action: 'drafts' });
+    },
+    async draft(accountId, id) {
+      return await fn<GmailDraftFull>('mail', { action: 'draft', accountId, draftId: id });
+    },
+    async folder(name, { accountId, limit = 150 } = {}) {
+      let q = sb.from('threads').select('*').limit(limit);
+      if (name === 'pinned') q = q.eq('pinned', true);
+      else if (name === 'snoozed') q = q.not('snooze_until', 'is', null);
+      else if (name === 'sent') q = q.contains('label_ids', ['SENT']);
+      else if (name === 'trash') q = q.contains('label_ids', ['TRASH']);
+      else if (name === 'spam') q = q.contains('label_ids', ['SPAM']);
+      // Done: archived, i.e. out of the inbox and not snoozed, trashed or spam.
+      else q = q.eq('in_inbox', false).is('snooze_until', null).not('label_ids', 'ov', '{TRASH,SPAM}');
+      q = name === 'snoozed'
+        ? q.order('snooze_until', { ascending: true })
+        : q.order('last_message_at', { ascending: false });
+      if (accountId) q = q.eq('account_id', accountId);
+      const { data, error } = await q;
+      if (error) throw error;
+      return (data as ThreadRow[]).map(toThread);
+    },
     async thread(id) {
       const [{ data: t, error: e1 }, { data: m, error: e2 }] = await Promise.all([
         sb.from('threads').select('*').eq('id', id).single(),
@@ -232,7 +257,43 @@ export function supabaseApi(url: string, anonKey: string): UnioxApi {
       await fn('mail', { ...action, action: action.kind, threadId });
     },
     async send(draft) {
-      await fn('mail', { action: 'send', ...draft });
+      const { files, ...rest } = draft;
+      // Files go to the caller's own folder in the private bucket first; the
+      // mail function reads them back, sends, and deletes them.
+      const attachments: { path: string; filename: string; contentType: string }[] = [];
+      if (files?.length) {
+        const me = await uid();
+        const batch = crypto.randomUUID();
+        for (const [i, f] of files.entries()) {
+          const safe = f.name.replace(/[^\w.\- ]+/g, '_').slice(-120) || 'file';
+          const path = `${me}/${batch}/${i}-${safe}`;
+          const { error } = await sb.storage
+            .from('outgoing')
+            .upload(path, f, { contentType: f.type || 'application/octet-stream', upsert: false });
+          if (error) throw new Error(`Could not upload ${f.name}: ${error.message}`);
+          attachments.push({ path, filename: f.name, contentType: f.type || 'application/octet-stream' });
+        }
+      }
+      await fn('mail', { action: 'send', ...rest, ...(attachments.length ? { attachments } : {}) });
+    },
+    async attachment(messageId, att) {
+      // functions.invoke would read a PDF as text, so fetch the bytes directly.
+      const { data } = await sb.auth.getSession();
+      const res = await fetch(`${url}/functions/v1/mail`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: anonKey,
+          Authorization: `Bearer ${data.session?.access_token ?? anonKey}`,
+        },
+        body: JSON.stringify({ action: 'attachment', messageId, attachmentId: att.id }),
+      });
+      if (!res.ok) {
+        const detail = await res.json().catch(() => null);
+        throw new Error(detail?.error ?? `Could not open ${att.filename}`);
+      }
+      const blob = await res.blob();
+      return blob.type ? blob : new Blob([blob], { type: att.contentType });
     },
     async events(from, to) {
       const { data, error } = await sb
@@ -246,10 +307,7 @@ export function supabaseApi(url: string, anonKey: string): UnioxApi {
       return dedupeMirroredEvents((data as EventRow[]).map(toEvent));
     },
     async freeBusy(accountId, emails, fromMs, toMs) {
-      return (await fn('mail', { action: 'freebusy', accountId, emails, fromMs, toMs })) as {
-        me: string;
-        busy: Record<string, { startMs: number; endMs: number }[] | null>;
-      };
+      return (await fn('mail', { action: 'freebusy', accountId, emails, fromMs, toMs })) as FreeBusy;
     },
     async proposeTime(eventId, startMs, endMs, label) {
       await fn('mail', { action: 'propose', eventId, startMs, endMs, label });
@@ -258,6 +316,12 @@ export function supabaseApi(url: string, anonKey: string): UnioxApi {
       await fn('mail', { action: 'rsvp', eventId, answer: ans });
     },
     calendars: () => fn('mail', { action: 'calendars' }),
+    async updateEvent(eventId, patch) {
+      await fn('mail', { action: 'updateEvent', eventId, ...patch });
+    },
+    async deleteEvent(eventId) {
+      await fn('mail', { action: 'deleteEvent', eventId });
+    },
     async createEvent(input) {
       await fn('mail', { action: 'createEvent', ...input });
     },
