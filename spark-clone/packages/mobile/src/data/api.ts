@@ -2,6 +2,7 @@ import type {
   AssistantTurn,
   ComposeDraft,
   FirstRead,
+  MobileAttachment,
   MobileAccount,
   MobileCalendar,
   MobileEvent,
@@ -60,6 +61,8 @@ export interface UnioxApi {
   rsvp(eventId: string, accountId: string, answer: RsvpAnswer): Promise<void>;
   /** Propose a new time to the organizer (iTIP COUNTER, like Gmail). */
   proposeTime(eventId: string, startMs: number, endMs: number, label: string): Promise<void>;
+  /** A received file's bytes, for the viewer and the share sheet. */
+  attachment(messageId: string, attachment: MobileAttachment): Promise<Blob>;
   /**
    * Busy blocks per email (null = not visible to you); `me` is your own address.
    * `events` names the meetings where Google shares details: always yours, and

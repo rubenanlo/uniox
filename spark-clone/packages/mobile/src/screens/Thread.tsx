@@ -25,6 +25,7 @@ import type { Address, FirstRead, MobileMessage, MobileThread } from '../data/ty
 import { AskSheet } from '../components/AskSheet';
 import { InviteCard } from '../components/InviteCard';
 import { MailFrame } from '../components/MailFrame';
+import { FileRows, filesTooBig, OutFiles, useFilePick } from '../components/Files';
 import { isDesignedEmail } from '../lib/designedEmail';
 import { tomorrowMorning } from '../components/ThreadRow';
 import { ParticleOrb } from '../components/ParticleOrb';
@@ -169,16 +170,23 @@ export function ThreadScreen({ id }: { id: string }) {
   ) : null;
 
   if (layout === 'chat') {
-    const sendQuick = async (body: string, all: boolean) => {
+    const sendQuick = async (body: string, all: boolean, files: File[]) => {
       const to = replyTo(last);
-      const r = await send({
-        accountId: thread.accountId,
-        to,
-        cc: all ? replyAllCc(last, to, mine) : [],
-        subject: reSubject(thread.subject),
-        body,
-        threadId: thread.id,
-      });
+      let r: 'sent' | 'queued';
+      try {
+        r = await send({
+          accountId: thread.accountId,
+          to,
+          cc: all ? replyAllCc(last, to, mine) : [],
+          subject: reSubject(thread.subject),
+          body,
+          threadId: thread.id,
+          ...(files.length ? { files } : {}),
+        });
+      } catch (e) {
+        showToast({ text: (e as Error).message });
+        throw e;
+      }
       showToast({
         text: r === 'queued' ? 'No connection. Reply will send when you are back online' : 'Sent',
       });
@@ -354,28 +362,7 @@ function Body({ m }: { m: MobileMessage }) {
 }
 
 function Attachments({ m }: { m: MobileMessage }) {
-  if (!m.attachments.length) return null;
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 }}>
-      {m.attachments.map((a) => (
-        <div
-          key={a.id}
-          className="row-flex"
-          style={{ gap: 10, padding: '10px 12px', borderRadius: 12, background: 'var(--sunken)' }}
-        >
-          <Paperclip size={18} color="var(--muted)" />
-          <div className="grow">
-            <div className="ellipsis" style={{ fontSize: 14, fontWeight: 600 }}>
-              {a.filename}
-            </div>
-            <div className="muted" style={{ fontSize: 12.5 }}>
-              {Math.max(1, Math.round(a.size / 1024))} KB
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
+  return <FileRows messageId={m.id} files={m.attachments} />;
 }
 
 function CardsStack({ messages, threadId }: { messages: MobileMessage[]; threadId: string }) {
@@ -582,11 +569,7 @@ function ChatMessage({
         {open && designed && m.html ? (
           <div ref={bubbleRef} className="te-mail">
             <MailFrame html={m.html} />
-            {m.attachments.length > 0 && (
-              <div className="muted row-flex" style={{ fontSize: 13, padding: '8px 4px 0' }}>
-                <Paperclip size={13} /> {m.attachments.map((a) => a.filename).join(', ')}
-              </div>
-            )}
+            <FileRows messageId={m.id} files={m.attachments} />
           </div>
         ) : (
           <div
@@ -619,11 +602,7 @@ function ChatMessage({
                       <MoreHorizontal size={14} /> Show {isFwd ? 'forwarded message' : 'quoted text'}
                     </button>
                   ))}
-                {m.attachments.length > 0 && (
-                  <div className="muted row-flex" style={{ fontSize: 13, marginTop: 6 }}>
-                    <Paperclip size={13} /> {m.attachments.map((a) => a.filename).join(', ')}
-                  </div>
-                )}
+                <FileRows messageId={m.id} files={m.attachments} />
               </div>
             ) : (
               <span className="te-pv">
@@ -732,9 +711,10 @@ function QuickReply({
   thread: MobileThread;
   last: MobileMessage | undefined;
   mine: Set<string>;
-  onSend: (body: string, all: boolean) => Promise<void>;
+  onSend: (body: string, all: boolean, files: File[]) => Promise<void>;
 }) {
   const [body, setBody] = useState('');
+  const pick = useFilePick();
   const [busy, setBusy] = useState(false);
   // The box answers the last sender only, like Reply; the toggle adds
   // everyone else on the last message as Cc, like Reply all.
@@ -744,16 +724,22 @@ function QuickReply({
   const toAll = all && extra.length > 0;
   const submit = async () => {
     if (!body.trim()) return;
+    if (filesTooBig(pick.files)) return;
     setBusy(true);
     try {
-      await onSend(body.trim(), toAll);
+      await onSend(body.trim(), toAll, pick.files);
       setBody('');
+      pick.clear();
+    } catch {
+      /* the toast already said why; the reply and its files stay */
     } finally {
       setBusy(false);
     }
   };
   return (
     <div className="te-reply">
+      {pick.input}
+      <OutFiles files={pick.files} onRemove={pick.remove} meter={pick.files.length > 1 || filesTooBig(pick.files)} />
       <div className="row-flex" style={{ alignItems: 'flex-end', gap: 8 }}>
         {extra.length > 0 && (
           <button
@@ -778,7 +764,7 @@ function QuickReply({
         />
         <button
           className="send"
-          disabled={!body.trim() || busy}
+          disabled={!body.trim() || busy || filesTooBig(pick.files)}
           aria-label="Send"
           onClick={() => void submit()}
         >
@@ -814,6 +800,14 @@ function QuickReply({
           onClick={() => go(`compose?forward=${encodeURIComponent(thread.id)}`)}
         >
           <Forward size={14} /> Forward
+        </button>
+        <button
+          className="row-flex"
+          style={{ gap: 4, ...(pick.files.length ? { color: 'var(--accent)' } : {}) }}
+          aria-label="Attach files"
+          onClick={pick.pick}
+        >
+          <Paperclip size={14} />
         </button>
         <button
           onClick={() =>

@@ -113,7 +113,15 @@ export interface ComposeDraft {
   /** Gmail thread being answered, when replying. */
   threadId?: string;
   inReplyToMessageId?: string;
+  /**
+   * Files picked on the phone. Uploaded when the message is sent; never kept
+   * in the offline outbox (localStorage can't hold them).
+   */
+  files?: File[];
 }
+
+/** Gmail's limit for a whole message; files count about a third more once encoded. */
+export const MAX_ATTACH_BYTES = 25 * 1024 * 1024;
 
 export interface FirstRead {
   summary: string;
