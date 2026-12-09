@@ -50,7 +50,6 @@ export function MailFrame({ html }: { html: string }) {
     let natural = 0;
     let raf = 0;
     const seen = new WeakSet<Document>();
-    const timers: number[] = [];
     let ro: ResizeObserver | null = null;
 
     const measure = () => {
@@ -77,6 +76,34 @@ export function MailFrame({ html }: { html: string }) {
       b.style.height = `${Math.ceil(h * k)}px`;
     };
 
+    // Safari runs no listener of ours inside a frame sandboxed without
+    // allow-scripts (WebKit bug 218086), so the image "load" listener below
+    // never fires there and the height froze before the pictures came in,
+    // cutting the email off. Measure from this side too: on the frame's own
+    // load event (it fires once every image is in) and on a short poll until
+    // the images are done and the height has settled.
+    let poll = 0;
+    let started = 0;
+    let lastH = -1;
+    let still = 0;
+    const tick = () => {
+      const d = f.contentDocument;
+      measure();
+      const h = d?.documentElement.offsetHeight ?? -1;
+      still = h === lastH ? still + 1 : 0;
+      lastH = h;
+      const imagesDone = !!d && Array.from(d.images).every((i) => i.complete);
+      if ((imagesDone && still >= 4) || Date.now() - started > 30000) {
+        clearInterval(poll);
+        poll = 0;
+      }
+    };
+    const startPoll = () => {
+      started = Date.now();
+      still = 0;
+      if (!poll) poll = window.setInterval(tick, 250);
+    };
+
     // The frame's document exists before its load event, which never fires
     // while one image hangs; attach as soon as the srcdoc body is there.
     const attach = () => {
@@ -88,21 +115,25 @@ export function MailFrame({ html }: { html: string }) {
       if (seen.has(d)) return;
       seen.add(d);
       measure();
-      d.addEventListener("load", measure, true); // images, fonts
+      d.addEventListener("load", measure, true); // images, fonts (not Safari)
       ro?.disconnect();
       ro = new ResizeObserver(measure);
       ro.observe(d.documentElement);
       ro.observe(b);
-      for (const ms of [150, 600, 1500, 3000])
-        timers.push(window.setTimeout(measure, ms));
+      startPoll();
+    };
+    const onLoad = () => {
+      attach();
+      measure();
+      startPoll(); // late layout after load (web fonts, image decode)
     };
     raf = requestAnimationFrame(attach);
-    f.addEventListener("load", attach);
+    f.addEventListener("load", onLoad);
     return () => {
       cancelAnimationFrame(raf);
-      timers.forEach(clearTimeout);
+      clearInterval(poll);
       ro?.disconnect();
-      f.removeEventListener("load", attach);
+      f.removeEventListener("load", onLoad);
     };
   }, [doc]);
 
