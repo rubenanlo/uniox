@@ -11,28 +11,6 @@
 .ib-stk { display: inline-flex; margin-left: 7px; vertical-align: 1px; }
 .ib-stk i { width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 2px var(--app); margin-left: -3px; }
 
-/* Account checklist */
-.ib-catch { position: fixed; inset: 0; z-index: 29; }
-.ib-pop { position: absolute; left: 14px; right: 14px; top: calc(100% - 4px); z-index: 30; border-radius: 24px; padding: 6px;
-  box-shadow: 0 28px 60px -26px rgb(0 0 0 / .5); animation: ib-pop .45s cubic-bezier(.34,1.4,.5,1); transform-origin: 75% 0; }
-@keyframes ib-pop { from { opacity: 0; transform: translateY(-10px) scale(.9); } }
-.ib-pop .ib-ar { animation: ib-row .42s cubic-bezier(.34,1.4,.5,1) both; animation-delay: calc(var(--i) * 40ms + 70ms); }
-@keyframes ib-row { from { opacity: 0; transform: translateY(8px); } }
-.ib-ar { display: flex; align-items: center; border-radius: 16px; }
-.ib-am { flex: 1; display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 16px; min-width: 0; text-align: left; }
-.ib-am:active { background: var(--hair); }
-.ib-am .tx { flex: 1; min-width: 0; }
-.ib-am .tx b { display: block; font-size: 15px; }
-.ib-am .tx span { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ib-am em { font-style: normal; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
-.ib-dot { width: 11px; height: 11px; border-radius: 50%; flex: none; }
-.ib-ck { width: 22px; height: 22px; border-radius: 7px; border: 1.5px solid var(--hair); display: grid; place-items: center; color: transparent; flex: none;
-  transition: background .25s, border-color .25s; }
-.ib-ck.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.ib-only { font-size: 12px; font-weight: 600; color: var(--accent); padding: 8px 10px 8px 4px; }
-.ib-sep { height: 1px; background: var(--hair); margin: 2px 12px; }
-.ib-done { display: block; width: calc(100% - 12px); margin: 4px 6px; padding: 11px; border-radius: 15px; text-align: center; font-weight: 600; font-size: 14px;
-  background: var(--accent); color: var(--on-accent); }
 
 /* Priority faces */
 /* The row sticks below the status-bar band instead of sliding under it. Sticky
