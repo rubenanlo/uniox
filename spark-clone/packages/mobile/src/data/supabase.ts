@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { dedupeMirroredEvents } from '@app/shared';
+import { dedupeMirroredEvents, stripLinks } from '@app/shared';
 import type { FreeBusy, ThreadAction, UnioxApi } from './api';
-import { bodyText } from '../lib/bodyText';
+import { linkedBodyText } from '../lib/bodyText';
 import {
   type Address,
   DEFAULT_SETTINGS,
@@ -88,7 +88,10 @@ export const toThread = (r: ThreadRow): MobileThread => ({
   snoozeUntil: r.snooze_until === null ? null : Number(r.snooze_until),
 });
 
-export const toMessage = (r: MessageRow): MobileMessage => ({
+export const toMessage = (r: MessageRow): MobileMessage => {
+  const linked = linkedBodyText(r.body_text, r.html);
+  const text = linked === null ? null : stripLinks(linked);
+  return {
   id: r.id,
   threadId: r.thread_id,
   accountId: r.account_id,
@@ -98,12 +101,14 @@ export const toMessage = (r: MessageRow): MobileMessage => ({
   date: Number(r.date),
   snippet: r.snippet,
   html: r.html,
-  text: bodyText(r.body_text, r.html),
+  text,
+  ...(linked !== null && linked !== text ? { linked } : {}),
   fromMe: r.from_me,
   unread: r.unread,
   attachments: r.attachments ?? [],
   ...(r.invite ? { invite: r.invite } : {}),
-});
+  };
+};
 
 const answer = (a: string | null): RsvpAnswer | null =>
   a === 'accepted' || a === 'tentative' || a === 'declined' ? a : null;

@@ -6,7 +6,11 @@
  * text from the HTML part with its line and block breaks; otherwise tidy the
  * plain part the way the desktop chat view does (link targets and Gmail's
  * *bold* stars removed). DOM-free so it runs in tests.
+ *
+ * `linkedBodyText` is the same text with its links kept (see
+ * @app/shared mailLinks) for the chat bubbles to draw as tappable links.
  */
+import { markLink, linkPlainText, stripLinks } from '@app/shared';
 
 /** Tags that only ever appear in markup, never in a person's plain text. */
 const MARKUP =
@@ -81,11 +85,12 @@ const HARD = '\u0002';
  * Markup to text. `keepNewlines` is for a plain part that carries stray tags:
  * its own line ends are real breaks. In a true HTML part they are only spaces.
  */
-export function markupToText(src: string, keepNewlines = false): string {
+export function markupToText(src: string, keepNewlines = false, keepLinks = false): string {
   let s = src
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<(head|style|script|title)\b[\s\S]*?<\/\1\s*>/gi, '')
     .replace(/<!doctype[^>]*>/gi, '');
+  if (keepLinks) s = keepAnchors(s);
   s = keepNewlines ? s.replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ') : s.replace(/\s+/g, ' ');
   s = s
     // A <br> at a line end is one break, not two.
@@ -133,13 +138,36 @@ export function cleanPlainText(text: string): string {
     .join('\n');
 }
 
-/** The text a bubble, preview or AI prompt should use for a message. */
-export function bodyText(text: string | null | undefined, html: string | null | undefined): string | null {
+/**
+ * Each <a href> whose words are text (not an image) becomes a kept link.
+ * Entities in the words and the address are decoded later with the rest.
+ */
+function keepAnchors(html: string): string {
+  return html.replace(
+    /<a\b[^>]*?\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>([\s\S]*?)<\/a\s*>/gi,
+    (all, d: string | undefined, q: string | undefined, b: string | undefined, inner: string) => {
+      const href = decodeEntities((d ?? q ?? b ?? '').trim());
+      const words = inner.replace(/<[^<>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!words) return all;
+      const marked = markLink(words, href);
+      return marked === words ? inner : marked;
+    },
+  );
+}
+
+/** The bubble text of a message with its links kept (marked, see mailLinks). */
+export function linkedBodyText(text: string | null | undefined, html: string | null | undefined): string | null {
   const plain = text?.trim() ? text : null;
-  if (plain && !looksLikeHtml(plain)) return cleanPlainText(plain);
+  if (plain && !looksLikeHtml(plain)) return cleanPlainText(linkPlainText(plain, html));
   if (html?.trim()) {
-    const fromHtml = markupToText(html);
+    const fromHtml = markupToText(html, false, true);
     if (fromHtml) return fromHtml;
   }
-  return plain ? markupToText(plain, true) : null;
+  return plain ? markupToText(plain, true, true) : null;
+}
+
+/** The text a bubble, preview or AI prompt should use for a message. */
+export function bodyText(text: string | null | undefined, html: string | null | undefined): string | null {
+  const linked = linkedBodyText(text, html);
+  return linked === null ? null : stripLinks(linked);
 }

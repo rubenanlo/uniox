@@ -59,6 +59,8 @@ export interface MobileMessage {
   /** Sanitized server-side and again on render. */
   html: string | null;
   text: string | null;
+  /** `text` with its links kept for the chat bubbles (mailLinks markers); absent when it has none. */
+  linked?: string;
   fromMe: boolean;
   unread: boolean;
   attachments: MobileAttachment[];

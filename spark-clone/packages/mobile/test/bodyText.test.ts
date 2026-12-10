@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { bodyText, looksLikeHtml, markupToText } from '../src/lib/bodyText';
+import { linkParts } from '@app/shared';
+import { bodyText, linkedBodyText, looksLikeHtml, markupToText } from '../src/lib/bodyText';
 
 describe('email body text for chat bubbles', () => {
   it('turns stray <br> tags in a plain part into line breaks (Petit Bateau)', () => {
@@ -36,5 +37,27 @@ describe('email body text for chat bubbles', () => {
 
   it('collapses source whitespace in real HTML and drops invisible padding', () => {
     expect(markupToText('<p>Hello\n   world</p>&#8204;&zwnj;<p>Bye</p>')).toBe('Hello world\n\nBye');
+  });
+});
+
+describe('linkedBodyText', () => {
+  const DOC = 'https://docs.google.com/document/d/1Dt/edit?usp=sharing';
+  it('keeps Gmail plain-text links on their words; bodyText shows only the words', () => {
+    const plain = `I outlined\neverything in this document\n<${DOC}>.\nPlease let me know`;
+    const html = `<div>I outlined everything in this <a href="${DOC}">document</a>. Please let me know</div>`;
+    const linked = linkedBodyText(plain, html)!;
+    expect(linkParts(linked).find((p) => p.href)).toEqual({ text: 'document', href: DOC });
+    expect(bodyText(plain, html)).toBe('I outlined\neverything in this document.\nPlease let me know');
+  });
+
+  it('keeps anchors when the text comes from the HTML part', () => {
+    const html = '<p>Read the <a href="https://x.example/?a=1&amp;b=2"><b>full report</b></a> today.</p>';
+    const parts = linkParts(linkedBodyText(null, html)!);
+    expect(parts).toEqual([
+      { text: 'Read the ' },
+      { text: 'full report', href: 'https://x.example/?a=1&b=2' },
+      { text: ' today.' },
+    ]);
+    expect(bodyText(null, html)).toBe('Read the full report today.');
   });
 });

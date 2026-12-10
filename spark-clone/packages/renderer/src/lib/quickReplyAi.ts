@@ -1,4 +1,4 @@
-import type { MessageBodyPayload, MessageMeta } from '@app/shared';
+import { linkPlainText, markLink, stripLinks, type MessageBodyPayload, type MessageMeta } from '@app/shared';
 import { useAssistant } from '../state/assistant';
 import { COMPOSER_PROMPTS, type AssistantAction } from './assistantContext';
 import { looksLikeMarkup, parseReplyIdeas, visibleText, type ReplyIdeas } from './quickReply';
@@ -10,9 +10,15 @@ export type DraftRewrite =
   'rewrite-composer' | 'style-composer' | 'formal-composer' | 'informal-composer' | 'translate-composer';
 
 /** The words of an HTML email: no <style>, <script> or <head> text, block elements on their own lines. */
-export function htmlToText(html: string): string {
+export function htmlToText(html: string, keepLinks = false): string {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   doc.querySelectorAll('style, script, head, title, noscript, template').forEach((n) => n.remove());
+  // Linked words stay links for the chat bubbles (see @app/shared mailLinks).
+  if (keepLinks)
+    doc.querySelectorAll('a[href]').forEach((a) => {
+      const words = (a.textContent ?? '').replace(/\s+/g, ' ').trim();
+      if (words) a.replaceWith(markLink(words, a.getAttribute('href') ?? ''));
+    });
   doc.querySelectorAll('br').forEach((n) => n.replaceWith('\n'));
   doc.querySelectorAll('p, div, tr, li, h1, h2, h3, h4, blockquote').forEach((n) => n.append('\n'));
   return (doc.body?.textContent ?? '')
@@ -32,14 +38,22 @@ export function markupSource(body: MessageBodyPayload | undefined): string | nul
   return body.text && looksLikeMarkup(body.text) ? body.text : null;
 }
 
-/** Plain text of one message's new part. */
-export function messageVisibleText(body: MessageBodyPayload | undefined, fallback: string): string {
+/**
+ * One message's new part with its links kept (mailLinks markers), for a
+ * chat bubble to draw: Gmail's "words <https://…>" folded into the words.
+ */
+export function messageLinkedText(body: MessageBodyPayload | undefined, fallback: string): string {
   const text = body?.text?.trim();
   const raw =
-    (text && !looksLikeMarkup(text) ? text : '') ||
-    (body?.html ? htmlToText(body.html) : text ? htmlToText(text) : '') ||
+    (text && !looksLikeMarkup(text) ? linkPlainText(text, body?.html) : '') ||
+    (body?.html ? htmlToText(body.html, true) : text ? htmlToText(text, true) : '') ||
     fallback;
   return visibleText(raw);
+}
+
+/** Plain text of one message's new part. */
+export function messageVisibleText(body: MessageBodyPayload | undefined, fallback: string): string {
+  return stripLinks(messageLinkedText(body, fallback));
 }
 
 /** The thread as the assistant reads it: the last few messages, oldest first. */

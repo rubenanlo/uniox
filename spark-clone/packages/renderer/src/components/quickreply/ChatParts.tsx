@@ -1,10 +1,10 @@
-import type { Address, InviteInfo, MessageBodyPayload, MessageMeta } from '@app/shared';
+import { linkParts, stripLinks, type Address, type InviteInfo, type MessageBodyPayload, type MessageMeta } from '@app/shared';
 import { ArrowUp, CalendarCheck, ChevronRight, Forward, Loader2, NotebookPen, Sparkles, X } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { EditorContent, Extension, useEditor } from '@tiptap/react';
 import { cardAttachments, htmlNeedsRender, inviteAnswerLine, looksLikeMarkup, textToHtml } from '../../lib/quickReply';
-import { markupSource, messageVisibleText } from '../../lib/quickReplyAi';
+import { markupSource, messageLinkedText } from '../../lib/quickReplyAi';
 import { daysPhrase } from '../../lib/meetingDays';
 import { cn, hueOf, initials } from '../../lib/utils';
 import { Keycaps } from '../ui/Keycap';
@@ -76,6 +76,34 @@ const senderFirst = (a: Address | null) => {
   return n.charAt(0).toUpperCase() + n.slice(1);
 };
 
+/**
+ * Bubble text with its links drawn as links: the words an email linked and
+ * bare addresses. A click leaves the app for the browser (the window's open
+ * handler sends http(s) out and mailto: to the composer).
+ */
+export function LinkedText({ text }: { text: string }) {
+  return (
+    <>
+      {linkParts(text).map((p, i) =>
+        p.href ? (
+          <a
+            key={i}
+            href={p.href}
+            target="_blank"
+            rel="noreferrer noopener"
+            title={p.href}
+            className="text-accent underline decoration-1 underline-offset-2 [overflow-wrap:anywhere] hover:opacity-80"
+          >
+            {p.text}
+          </a>
+        ) : (
+          <span key={i}>{p.text}</span>
+        ),
+      )}
+    </>
+  );
+}
+
 /** One message as a chat bubble (yours on the right), shown in full, with its files as cards below. */
 export function Bubble({
   message,
@@ -92,7 +120,9 @@ export function Bubble({
   /** Keep text bubbles to a readable chat width (the wide reading pane). */
   narrow?: boolean;
 }) {
-  const text = messageVisibleText(body, message.snippet);
+  // Kept links (Gmail's "words <https://…>") are drawn as links in the bubble.
+  const linked = messageLinkedText(body, message.snippet);
+  const text = stripLinks(linked);
   // An invite's calendar part is answered on the invite card, not opened as a file.
   const files = body
     ? cardAttachments(body.attachments, body.html).filter(
@@ -129,7 +159,7 @@ export function Bubble({
                 : 'qr-bubble-in rounded-[6px_17px_17px_17px] text-[13.5px]',
             )}
           >
-            {text ||
+            {(text && <LinkedText text={linked} />) ||
               (body ? (
                 inviteAnswerLine(message.subject, senderFirst(message.from)) || (
                   <span className="text-ink-faint italic">No message text</span>
