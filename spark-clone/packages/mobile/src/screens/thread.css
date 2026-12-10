@@ -304,6 +304,19 @@
 .te-bubble.shut {
   width: 100%;
 }
+/* Links an email carried, kept in the text bubbles */
+.te-link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+  -webkit-tap-highlight-color: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+.te-msg.out .te-link,
+.bubble-out .te-link {
+  color: inherit;
+}
 .te-msg.out .te-bubble.shut {
   width: auto;
   max-width: 100%;

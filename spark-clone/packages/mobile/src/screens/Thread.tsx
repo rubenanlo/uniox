@@ -42,6 +42,7 @@ import {
 } from '../lib/recipients';
 import { back, go } from '../lib/router';
 import { useStore } from '../lib/store';
+import { LinkedText } from '../components/LinkedText';
 import './thread.css';
 
 export function ThreadScreen({ id }: { id: string }) {
@@ -358,7 +359,11 @@ function Body({ m }: { m: MobileMessage }) {
   if (designed && m.html) return <MailFrame html={m.html} />;
   if (html)
     return <div ref={ref} className="mail-html" dangerouslySetInnerHTML={{ __html: html }} />;
-  return <div className="mail-text">{m.text ?? m.snippet}</div>;
+  return (
+    <div className="mail-text">
+      <LinkedText text={m.linked ?? m.text ?? m.snippet} />
+    </div>
+  );
 }
 
 function Attachments({ m }: { m: MobileMessage }) {
@@ -485,7 +490,8 @@ function ChatMessage({
   open: boolean;
   onToggle: () => void;
 }) {
-  const { main, quoted } = splitQuoted(m.text ?? m.snippet);
+  // The text with its links kept, so the bubble can draw them as links.
+  const { main, quoted } = splitQuoted(m.linked ?? m.text ?? m.snippet);
   // A bare forward has nothing above the history, so show the history itself.
   const text = main || quoted;
   const fold = main ? quoted : '';
@@ -588,11 +594,13 @@ function ChatMessage({
           >
             {open ? (
               <div>
-                {text || m.snippet}
+                {text ? <LinkedText text={text} /> : m.snippet}
                 {fold &&
                   (showQuoted ? (
                     <>
-                      <div className="te-quoted">{fold}</div>
+                      <div className="te-quoted">
+                        <LinkedText text={fold} />
+                      </div>
                       <button className="te-qbtn" onClick={() => setShowQuoted(false)}>
                         Hide {isFwd ? 'forwarded message' : 'quoted text'}
                       </button>
