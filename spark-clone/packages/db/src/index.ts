@@ -1837,7 +1837,8 @@ export class MailDb {
              FROM messages m, json_each(m.cc_json) j
          )
          SELECT email,
-                coalesce(max(CASE WHEN name IS NOT NULL AND name != '' THEN name END), '') AS name,
+                -- A "name" that is only an email (a@b.c <a@b.c>) is no name.
+                coalesce(max(CASE WHEN name IS NOT NULL AND name != '' AND name NOT LIKE '%@%' THEN name END), '') AS name,
                 count(*) AS uses, max(date) AS last
            FROM addrs
           WHERE email IS NOT NULL AND email LIKE '%@%'
