@@ -1074,3 +1074,26 @@ describe('pin follows server flags', () => {
     expect(db.getThreadSummary('t1')?.pinned).toBe(true);
   });
 });
+
+describe('suggestContacts', () => {
+  it('prefers a real name over a "name" that is only the email', () => {
+    const db = makeDb();
+    setup(db);
+    db.createThread('t1', 'acc1', 'Hello');
+    // Lowercase sorts after uppercase, so max() used to pick the email-as-name.
+    db.insertMessage(
+      msg({ id: 'm1', uid: 1, messageIdHdr: '<m1@x>', from: { name: 'Grayson Fuller', email: 'grayson@org.example' } }),
+    );
+    db.insertMessage(
+      msg({
+        id: 'm2',
+        uid: 2,
+        messageIdHdr: '<m2@x>',
+        from: { name: 'alice@dev.local', email: 'alice@dev.local' },
+        to: [{ name: 'grayson@org.example', email: 'grayson@org.example' }],
+      }),
+    );
+    expect(db.suggestContacts('grayson')).toEqual([{ email: 'grayson@org.example', name: 'Grayson Fuller' }]);
+    expect(db.suggestContacts('alice')).toEqual([{ email: 'alice@dev.local', name: undefined }]);
+  });
+});
