@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, LoaderCircle, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
@@ -13,9 +13,9 @@ import { api } from '../../lib/api';
 import { eventColor, softFill } from '../../lib/agenda';
 import { layoutColumns } from '../../lib/eventLayout';
 import { inviteDescriptionHtml, nextFreeFor } from '../../lib/inviteDraft';
-import { InvitePanel, inviteCalendars, type InviteForm } from './InvitePanel';
+import { closeInvitePopover, InvitePanel, inviteCalendars, type InviteForm } from './InvitePanel';
 import { cn, hueOf, initials } from '../../lib/utils';
-import type { AvailabilityGrid } from '../../state/availability';
+import { extendGrid, type AvailabilityGrid } from '../../state/availability';
 import { useTimesCalendarOpen } from './TimesCalendar';
 
 const STEP = 30 * 60_000;
@@ -24,6 +24,7 @@ const PAGE = 5; // weekdays shown at once
 const INVITE_PAGE = 3; // days shown while the invite details are open
 const HEAD = 40; // px of the day header row
 const MIN_ROW = 18; // px per half hour, at the least
+const EXTEND_DAYS = 21; // days read each time Find a time pages past what it has
 const LABEL = 52; // px of the hour labels
 
 function hm(ms: number): string {
@@ -204,8 +205,8 @@ function AddPerson({ onAdd }: { onAdd: (a: Address) => void }) {
  * right and the people ticked on the left are the guests.
  */
 export function PeopleCalendar({
-  grid,
-  people,
+  grid: startGrid,
+  people: startPeople,
   initial,
   onDone,
   onClose,
@@ -227,11 +228,17 @@ export function PeopleCalendar({
     accountId: string;
   };
 }) {
+  // The grid and people grow as you page past the last loaded week: no end date.
+  const [data, setData] = useState({ grid: startGrid, people: startPeople });
+  const { grid, people } = data;
+  const [extending, setExtending] = useState(false);
   const [picks, setPicks] = useState<GroupSlot[]>(initial);
   const [withMe, setWithMe] = useState(true);
   const [off, setOff] = useState<Set<string>>(() => new Set());
   // People added here: their free/busy counts, and they join the reply's Cc.
   const [added, setAdded] = useState<Participant[]>([]);
+  // People just added whose calendar is still being fetched.
+  const [pending, setPending] = useState<Address[]>([]);
   const [drag, setDrag] = useState<{
     day: number;
     a: number;
@@ -275,6 +282,7 @@ export function PeopleCalendar({
       if (e.key !== 'Escape') return;
       e.preventDefault();
       e.stopImmediatePropagation();
+      if (closeInvitePopover()) return;
       // Esc closes the invite details first, then the picker. Opened as the
       // new-event composer (Agenda, C), the details are the whole point, so
       // Esc closes everything at once.
@@ -373,6 +381,79 @@ export function PeopleCalendar({
     });
   const shown = days.slice(first, first + page);
 
+  // Near the last loaded week, read three more; a "Later" click past the end waits for them.
+  const afterLoad = useRef<number | null>(null);
+  const addedRef = useRef(added);
+  useLayoutEffect(() => {
+    addedRef.current = added;
+  }, [added]);
+  const loading = useRef(false);
+  // The furthest day asked for while a read was running: read on to it next.
+  const wanted = useRef(0);
+  const dataRef = useRef(data);
+  useLayoutEffect(() => {
+    dataRef.current = data;
+  }, [data]);
+  const extendTo = (until: number) => {
+    const { grid: g, people: ppl } = dataRef.current;
+    const last = g.days[g.days.length - 1];
+    if (last === undefined || until <= last) return;
+    if (loading.current) {
+      wanted.current = Math.max(wanted.current, until);
+      return;
+    }
+    loading.current = true;
+    setExtending(true);
+    void extendGrid(g, [...ppl, ...addedRef.current], until)
+      .then((r) => {
+        const mine = new Set(ppl.map((p) => p.email));
+        const next = { grid: r.grid, people: r.people.filter((p) => mine.has(p.email)) };
+        dataRef.current = next;
+        setData(next);
+        const grown = new Map(r.people.filter((p) => !mine.has(p.email)).map((p) => [p.email, p]));
+        setAdded((a) => a.map((p) => grown.get(p.email) ?? p));
+      })
+      .catch(() => {})
+      .finally(() => {
+        loading.current = false;
+        setExtending(false);
+        const more = wanted.current;
+        wanted.current = 0;
+        if (more) extendTo(more);
+      });
+  };
+  const extendFrom = (at: number) => {
+    if (at + page * 2 < days.length) return;
+    const last = grid.days[grid.days.length - 1];
+    if (last === undefined) return;
+    const lastDay = new Date(last);
+    extendTo(
+      new Date(
+        lastDay.getFullYear(),
+        lastDay.getMonth(),
+        lastDay.getDate() + EXTEND_DAYS,
+      ).getTime(),
+    );
+  };
+  // A day picked in the invite's month picker: once it's loaded, bring it into view.
+  const jumpTo = useRef<number | null>(null);
+  useEffect(() => {
+    if (jumpTo.current !== null && colW) {
+      const i = days.indexOf(jumpTo.current);
+      if (i >= 0) {
+        jumpTo.current = null;
+        afterLoad.current = i - 1;
+      }
+    }
+    if (afterLoad.current === null || !colW) return;
+    const to = afterLoad.current;
+    afterLoad.current = null;
+    scrollRef.current?.scrollTo({
+      left: Math.max(0, Math.min(days.length - page, to)) * colW,
+      behavior: 'smooth',
+    });
+  }, [days, colW, page]);
+
   const lo = Math.max(6, Math.floor(grid.startHour - 1));
   const hi = Math.min(22, Math.ceil(grid.endHour + 1));
   const rows = (hi - lo) * 2;
@@ -457,13 +538,20 @@ export function PeopleCalendar({
   ];
   const addPerson = async (who: Address) => {
     const email = who.email.trim().toLowerCase();
-    if (!email.includes('@') || everybody.some((p) => p.email.toLowerCase() === email)) return;
+    if (
+      !email.includes('@') ||
+      everybody.some((p) => p.email.toLowerCase() === email) ||
+      pending.some((p) => p.email === email)
+    )
+      return;
+    setPending((l) => [...l, { email, name: who.name }]);
     const startMs = days[0] ?? now;
     const endMs = (days[days.length - 1] ?? now) + DAY_MS;
     const fb = await api
       .query('calendar:freebusy', { emails: [email], startMs, endMs })
       .catch(() => ({}) as Record<string, PersonFreeBusy>);
     const mine = fb[email];
+    setPending((l) => l.filter((p) => p.email !== email));
     setAdded((a) => [
       ...a,
       {
@@ -487,6 +575,43 @@ export function PeopleCalendar({
     !!everybody
       .find((p) => p.email === email)
       ?.busy?.some((b) => b.startMs < pick.endMs && b.endMs > pick.startMs);
+
+  // The invite details' date and time fields move the pick; the week follows it.
+  const moveTo = (slot: { startMs: number; endMs: number }) => {
+    setPicks([{ ...slot, outsideMine: !cellStatus(slot, ctx).inWindow }]);
+    const d = new Date(slot.startMs);
+    const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const i = days.indexOf(day);
+    if (i >= 0) {
+      if (i < first || i >= first + page) scrollToDay(i - 1);
+      return;
+    }
+    jumpTo.current = day;
+    extendTo(day + 14 * DAY_MS);
+  };
+  // The month picker's dots: a day with time free for everyone ticked, a day you have meetings.
+  const dayInfo = (day: number) => {
+    if (!known(day)) return null;
+    const len = pick ? pick.endMs - pick.startMs : grid.durationMin * 60_000;
+    const d = new Date(day);
+    const at = (m: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, m).getTime();
+    let everyone = false;
+    for (let m = grid.startHour * 60; m * 60_000 + len <= grid.endHour * 3_600_000; m += 30) {
+      const slot = { startMs: at(m), endMs: at(m) + len };
+      if (slot.startMs < now) continue;
+      const st = cellStatus(slot, ctx);
+      if (st.ok && st.inWindow) {
+        everyone = true;
+        break;
+      }
+    }
+    const mine = grid.myEvents.some((e) => e.startMs < day + DAY_MS && e.endMs > day);
+    return { everyone, mine };
+  };
+  const showMonth = (monthStart: number) => {
+    const m = new Date(monthStart);
+    extendTo(new Date(m.getFullYear(), m.getMonth() + 1, 0).getTime());
+  };
 
   // Which calendar it goes out from, and the AI's title and description.
   const loadInvite = () => {
@@ -614,8 +739,11 @@ export function PeopleCalendar({
             This week
           </button>
           <button
-            onClick={() => scrollToDay(first + page)}
-            disabled={first + page >= days.length}
+            onClick={() => {
+              if (first + page * 2 > days.length) afterLoad.current = first + page;
+              scrollToDay(first + page);
+              extendFrom(first + page);
+            }}
             aria-label="Later days"
             className="text-ink-muted hover:text-ink hover:bg-sunken rounded-md p-1 disabled:opacity-30"
           >
@@ -689,6 +817,24 @@ export function PeopleCalendar({
                 )}
               </div>
             ))}
+            {pending.map((p) => (
+              <div
+                key={`pending:${p.email}`}
+                role="status"
+                aria-label={`Checking ${p.name || p.email}'s calendar`}
+                className="list-settle flex items-center gap-2.5 px-2 py-1.5"
+              >
+                <span className="border-ink-faint/50 h-4 w-4 shrink-0 rounded-[5px] border-[1.5px]" />
+                <span className="find-time-pending flex min-w-0 flex-1 items-center gap-2.5">
+                  <Face label={p.name || p.email} />
+                  <span className="min-w-0 leading-tight">
+                    <span className="block truncate text-[13px]">{p.name || p.email}</span>
+                    <span className="text-ink-faint block truncate text-[11px]">Checking…</span>
+                  </span>
+                </span>
+                <LoaderCircle size={14} className="text-accent shrink-0 animate-spin" aria-hidden />
+              </div>
+            ))}
             <AddPerson onAdd={(a) => void addPerson(a)} />
             <span className="flex-1" />
             <div className="text-ink-muted flex flex-col gap-1.5 px-2 pt-3 text-[11.5px]">
@@ -719,10 +865,23 @@ export function PeopleCalendar({
           </div>
 
           {/* The week. */}
-          <div className="flex min-w-0 flex-1 flex-col">
+          <div className="relative flex min-w-0 flex-1 flex-col">
+            {(pending.length > 0 || extending) && (
+              // A thin sweep under the day names while someone's calendar loads.
+              <div
+                aria-hidden
+                className="find-time-sweep pointer-events-none absolute right-3 z-[4] h-[2px] overflow-hidden rounded-full"
+                style={{ top: HEAD - 2, left: LABEL }}
+              />
+            )}
             <div
               ref={scrollRef}
-              onScroll={(e) => colW && setFirst(Math.round(e.currentTarget.scrollLeft / colW))}
+              onScroll={(e) => {
+                if (!colW) return;
+                const at = Math.round(e.currentTarget.scrollLeft / colW);
+                setFirst(at);
+                extendFrom(at);
+              }}
               className="no-scrollbar min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain pr-3 pb-3"
               style={{ scrollSnapType: 'x mandatory', scrollPaddingLeft: LABEL }}
             >
@@ -1040,6 +1199,9 @@ export function PeopleCalendar({
               form={form}
               setForm={(fn) => setForm((f) => (f ? fn(f) : f))}
               slot={pick}
+              onMove={moveTo}
+              dayInfo={dayInfo}
+              onShowMonth={showMonth}
               choices={choices}
               onClose={startInvite ? onClose : closeInvite}
             />
