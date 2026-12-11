@@ -51,4 +51,16 @@ describe('cachedReplyIdeas', () => {
     await expect(cachedReplyIdeas('m1', 'ctx')).rejects.toThrow('offline');
     expect((await cachedReplyIdeas('m1', 'ctx')).summary).toBe('ok');
   });
+
+  it('reads an email again once when its saved read is from an older version', async () => {
+    settings.aiReplyIdeas = { m1: { at: 1, ideas: read('old read of the newest message only') } };
+    replyIdeas.mockResolvedValue(read('Andrija wants you to suggest a time'));
+    const { cachedReplyIdeas } = await import('../src/lib/replyIdeasCache');
+    expect((await cachedReplyIdeas('m1', 'ctx')).summary).toBe('Andrija wants you to suggest a time');
+    await new Promise((r) => setTimeout(r, 0));
+    vi.resetModules();
+    const again = await import('../src/lib/replyIdeasCache');
+    await again.cachedReplyIdeas('m1', 'ctx');
+    expect(replyIdeas).toHaveBeenCalledTimes(1);
+  });
 });

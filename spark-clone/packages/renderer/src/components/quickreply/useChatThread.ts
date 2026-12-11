@@ -30,7 +30,7 @@ import { cachedReplyIdeas } from '../../lib/replyIdeasCache';
 import { deferSend } from '../../lib/sendDraft';
 import { normalizeSignatureHtml, signatureBlock, signatureText } from '../../lib/signature';
 import { useAssistant } from '../../state/assistant';
-import { detectAvailabilityAsk, othersOn, suggestGroupSlots, type AvailabilityGrid } from '../../state/availability';
+import { detectAvailabilityAsk, othersOn, othersOnThread, suggestGroupSlots, type AvailabilityGrid } from '../../state/availability';
 import { useDelta } from '../../state/queries';
 import { addMeetingNote, findMeetingWith, removeMeetingNote, type ExistingMeeting } from '../../state/meetingNotes';
 import { mentionedMeetingDays, parseIsoDays } from '../../lib/meetingDays';
@@ -189,6 +189,11 @@ export function useChatThread(
   const accountId = latest?.accountId ?? accountIdHint ?? '';
   const context = useMemo(() => threadContext(mail, bodies, own), [mail, bodies, own]);
   const others = useMemo(() => (latest ? othersOn(latest, own) : []), [latest, own]);
+  /**
+   * Whose calendars meeting times are checked against: everyone on the
+   * thread, not only the newest message ("everyone's availability").
+   */
+  const meetingPeople = useMemo(() => othersOnThread(mail, own), [mail, own]);
   const all = replyAll ?? others.length > 1;
   // People added to the reply's Cc from the reply box (⌘⇧C), on top of the thread's own.
   const [ccOpen, setCcOpen] = useState(false);
@@ -221,7 +226,7 @@ export function useChatThread(
       setTimes('loading');
       try {
         const hints = senderZone && latest.from ? { [latest.from.email.toLowerCase()]: senderZone } : {};
-        const s = await suggestGroupSlots(others, durationMin, hints, { days });
+        const s = await suggestGroupSlots(meetingPeople, durationMin, hints, { days });
         setCalendar({ grid: s.grid, people: s.participants });
         if (sharePending.current) {
           sharePending.current = false;
@@ -243,7 +248,7 @@ export function useChatThread(
         setTimes('none');
       }
     },
-    [latest, others],
+    [latest, meetingPeople],
   );
   /**
    * The email wants to meet: first look for a meeting with the sender that's

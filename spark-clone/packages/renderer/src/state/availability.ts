@@ -325,6 +325,24 @@ export function othersOn(message: MessageMeta, ownEmails: Set<string>): Address[
   });
 }
 
+/**
+ * Everyone on a thread but the user: the newest message's people first, then
+ * anyone only on earlier messages (someone dropped from a reply still counts).
+ */
+export function othersOnThread(messages: MessageMeta[], ownEmails: Set<string>): Address[] {
+  const seen = new Set<string>();
+  const out: Address[] = [];
+  for (const m of [...messages].reverse()) {
+    for (const a of othersOn(m, ownEmails)) {
+      const e = a.email.toLowerCase();
+      if (seen.has(e)) continue;
+      seen.add(e);
+      out.push(a);
+    }
+  }
+  return out;
+}
+
 async function ownEmails(): Promise<Set<string>> {
   const accounts = await api.query('accounts:list', undefined);
   return new Set(accounts.map((a) => a.email.toLowerCase()));
