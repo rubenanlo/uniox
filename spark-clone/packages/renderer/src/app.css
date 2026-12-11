@@ -318,6 +318,40 @@ body {
   }
 }
 
+/* Find a time: someone just added while their calendar loads. Only mounted
+   while loading, so it costs nothing otherwise; transform/opacity only. */
+@keyframes find-time-breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+.find-time-pending {
+  animation: find-time-breathe 1.4s ease-in-out infinite;
+}
+@keyframes find-time-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+.find-time-sweep::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent, var(--color-accent), transparent);
+  animation: find-time-sweep 1.1s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .find-time-pending,
+  .find-time-sweep::after {
+    animation: none;
+  }
+}
+
 /* A scroll region that keeps its bar invisible (Home's priority list). */
 .no-scrollbar {
   scrollbar-width: none;

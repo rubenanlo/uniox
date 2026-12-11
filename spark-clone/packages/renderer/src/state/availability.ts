@@ -501,3 +501,60 @@ export async function shareAvailability(): Promise<void> {
   if (!last) return;
   useAvailabilityForced.getState().force(last.id);
 }
+
+/**
+ * Find a time reaches past its first three weeks: read the user's meetings and
+ * everyone's free/busy for the days after the grid's last one up to `untilMs`
+ * (local midnight), and fold them into the grid and people.
+ */
+export async function extendGrid(
+  grid: AvailabilityGrid,
+  people: Participant[],
+  untilMs: number,
+): Promise<{ grid: AvailabilityGrid; people: Participant[] }> {
+  const last =
+    grid.days[grid.days.length - 1] ?? new Date(new Date().setHours(0, 0, 0, 0)).getTime();
+  const days: number[] = [];
+  for (let d = addLocalDays(last, 1); d <= untilMs; d = addLocalDays(d, 1)) days.push(d);
+  if (!days.length) return { grid, people };
+  const range = daysRange(days);
+  const emails = people.filter((p) => p.busy).map((p) => p.email);
+  const [events, fb] = await Promise.all([
+    api.query('calendar:busy', range),
+    emails.length
+      ? api
+          .query('calendar:freebusy', { emails, ...range })
+          .catch((): Record<string, PersonFreeBusy> => ({}))
+      : Promise.resolve<Record<string, PersonFreeBusy>>({}),
+  ]);
+  const expanded = events.flatMap((e) => expandEvent(e, range.startMs, range.endMs));
+  return {
+    grid: {
+      ...grid,
+      days: [...grid.days, ...days],
+      myBusy: [...grid.myBusy, ...busyIntervals(expanded)],
+      myEvents: [
+        ...grid.myEvents,
+        ...dedupeMirroredEvents(
+          expanded.filter(
+            (e) =>
+              !e.allDay &&
+              e.transparency !== 'transparent' &&
+              e.endMs > e.startMs &&
+              // A meeting across the old edge is already there.
+              e.startMs >= range.startMs,
+          ),
+        ),
+      ],
+    },
+    people: people.map((p) => {
+      const more = fb[p.email];
+      if (!p.busy || !more) return p;
+      return {
+        ...p,
+        busy: [...p.busy, ...(more.busy ?? [])],
+        events: [...(p.events ?? []), ...(more.events ?? [])],
+      };
+    }),
+  };
+}
