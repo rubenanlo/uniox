@@ -28,6 +28,8 @@ const ASK_PATTERNS: RegExp[] = [
   /\b(free|time) (to|for) (a )?(quick |short |brief )?(chat|call|meet|talk|catch up|connect)/i,
   /\b(find|set up|schedule|book|arrange) (a )?(time|call|meeting|slot)/i,
   /\b(hop|jump) on a (quick )?call\b/i,
+  /\b(suggest|propose|pick|agree on) (a |some )?(new )?(time|date|day|slot)s?\b/i,
+  /\b(send|set up|schedule) (out )?(an? |the )?(invite|invitation|meeting|call|training|session|workshop)\b/i,
   /\b(works?|suits?) (best )?for you\b/i,
   /\b(let'?s|let us|we (can|could|should)) (have a (quick )?)?(talk|chat|meet|call|discuss|catch up|speak|connect)\b/i,
   /\bhablamos\b|\bnos (vemos|llamamos)\b/i,

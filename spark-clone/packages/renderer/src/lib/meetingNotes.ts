@@ -15,6 +15,8 @@ export interface ExistingMeeting {
   meetingUrl?: string;
   /** It falls on a day the email named ("Friday"). */
   onNamedDay: boolean;
+  /** Which of the asked-about people are invited to it (lower-case emails). */
+  with?: string[];
 }
 
 /** A topic to raise at a meeting, saved from an email. */

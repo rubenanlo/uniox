@@ -20,9 +20,12 @@ const DAY_MS = 86_400_000;
 export const MEETING_LOOKAHEAD_DAYS = 14;
 
 /**
- * The next meeting with any of `emails` in the coming two weeks, preferring
- * one on `namedDays` (local midnights). All-day events, out-of-office blocks
- * and meetings already over don't count.
+ * The meeting already planned with the people on a thread: the one that
+ * invites the most of `emails`, then one on `namedDays` (local midnights),
+ * then the soonest. Looks two weeks ahead, or up to the last named day when
+ * the thread names later ones ("after 11 January"). One person in common is
+ * enough. All-day events, out-of-office blocks and meetings already over
+ * don't count.
  */
 export async function findMeetingWith(
   emails: string[],
@@ -31,23 +34,29 @@ export async function findMeetingWith(
 ): Promise<ExistingMeeting | null> {
   const wanted = new Set(emails.map((e) => e.toLowerCase()).filter(Boolean));
   if (!wanted.size) return null;
-  const endMs = now + MEETING_LOOKAHEAD_DAYS * DAY_MS;
+  const lastNamed = namedDays.length ? Math.max(...namedDays) + DAY_MS : 0;
+  const endMs = Math.max(now + MEETING_LOOKAHEAD_DAYS * DAY_MS, lastNamed);
   // Own calendars only: a colleague's shared calendar lists their meetings, not yours.
   const events = await api.query('calendar:busy', { startMs: now, endMs }).catch(() => [] as CalendarEvent[]);
-  const meetings = events
-    .flatMap((e) => expandEvent(e, now, endMs))
-    .filter(
-      (e) =>
-        !e.allDay &&
-        e.eventType !== 'outOfOffice' &&
-        e.endMs > now &&
-        (e.attendees ?? []).some((a) => wanted.has(a.email.toLowerCase())),
-    )
-    .sort((a, b) => a.startMs - b.startMs);
-  if (!meetings.length) return null;
   const dayOf = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
   const named = new Set(namedDays);
-  const pick = meetings.find((e) => named.has(dayOf(e.startMs))) ?? meetings[0]!;
+  const meetings = events
+    .flatMap((e) => expandEvent(e, now, endMs))
+    .filter((e) => !e.allDay && e.eventType !== 'outOfOffice' && e.endMs > now)
+    .map((e) => ({
+      e,
+      with: [...new Set((e.attendees ?? []).map((a) => a.email.toLowerCase()).filter((x) => wanted.has(x)))],
+    }))
+    .filter((m) => m.with.length > 0)
+    .sort(
+      (a, b) =>
+        b.with.length - a.with.length ||
+        Number(named.has(dayOf(b.e.startMs))) - Number(named.has(dayOf(a.e.startMs))) ||
+        a.e.startMs - b.e.startMs,
+    );
+  const top = meetings[0];
+  if (!top) return null;
+  const pick = top.e;
   return {
     eventId: pick.id,
     title: pick.title || 'Meeting',
@@ -55,6 +64,7 @@ export async function findMeetingWith(
     endMs: pick.endMs,
     meetingUrl: pick.meetingUrl,
     onNamedDay: named.has(dayOf(pick.startMs)),
+    with: top.with,
   };
 }
 

@@ -152,17 +152,21 @@ export function AvailabilitySuggestions({ message }: { message: MessageMeta }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [peopleKey, duration, senderZone, message.from, daysKey],
   );
-  // A meeting with the sender already planned: point to it (and note the
+  // A meeting already planned with anyone on the email: point to it (and note the
   // topic for Home's meeting prep) instead of offering times. ⌘⇧A skips it.
   const [plannedFor, setPlanned] = useState<{ id: string; meeting: ExistingMeeting } | null>(null);
   const planned = plannedFor?.id === message.id ? plannedFor.meeting : null;
   const [skipPlanned, setSkipPlanned] = useState(false);
   useEffect(() => {
-    if (!ask?.asks || fromMe || !message.from) return;
+    if (!ask?.asks || fromMe || !message.from || !people.length) return;
     let live = true;
-    const from = message.from;
-    void findMeetingWith([from.email], parseIsoDays(ask.days)).then((m) => {
+    void findMeetingWith(people.map((p) => p.email), parseIsoDays(ask.days)).then((m) => {
       if (!live || !m) return;
+      // Noted under the sender when they're invited, else the first person who is.
+      const from =
+        people.find((p) => p.email.toLowerCase() === message.from?.email.toLowerCase() && m.with?.includes(p.email.toLowerCase())) ??
+        people.find((p) => m.with?.includes(p.email.toLowerCase())) ??
+        people[0]!;
       setPlanned({ id: message.id, meeting: m });
       void addMeetingNote({
         id: message.id,
@@ -180,7 +184,9 @@ export function AvailabilitySuggestions({ message }: { message: MessageMeta }) {
     return () => {
       live = false;
     };
-  }, [ask, fromMe, message]);
+    // people is derived from message + accounts; peopleKey stands in for it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ask, fromMe, message, peopleKey]);
   const load = useCallback(() => {
     if (!active) return;
     void Promise.all([compute(), loadAvailabilityPrefs()]).then(
