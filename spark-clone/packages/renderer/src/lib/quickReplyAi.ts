@@ -115,13 +115,13 @@ export async function replyIdeas(context: string): Promise<ReplyIdeas> {
         'For a calendar invitation, leave out accept, decline and maybe (those are answered on the ' +
         'invite itself, not by email); suggest only replies with something to say, else []. ' +
         'forwardTo: when the email asks me to forward or send something to a specific person whose ' +
-        'address appears in the thread, that person; else null. meetingMinutes: when the email, or an ' +
-        'earlier message in the thread that is still open, asks me for my availability, asks me to suggest, ' +
-        'find, set up or send an invite for a time to meet or talk (also with several people: "have a look ' +
-        'at everyone\'s availability and suggest a time"), or proposes talking or meeting ("let\'s talk ' +
-        'about it on Friday"), the meeting length it asks for (30 when unstated, 60 for a training, ' +
-        'workshop or course); null when there is no such ask, or the thread shows the time is already ' +
-        'settled (an invite was sent or a time agreed). ' +
+        'address appears in the thread, that person; else null. meetingMinutes: when anyone in the ' +
+        'thread (this email or an earlier one) asks for or talks about availability (mine, theirs or ' +
+        'everyone\'s), asks for a meeting, call, training or chat, asks someone to suggest, find or set ' +
+        'up a time or send an invite, or proposes a day or timeframe to meet ("let\'s talk on Friday", ' +
+        '"January works better"), whether or not it names me, the meeting length it asks for (30 when ' +
+        'unstated, 60 for a training, workshop or course); null when there is no such talk, or the thread ' +
+        'shows the time is already settled (an invite was sent or a time agreed). ' +
         'meetingDays: the days the thread proposes or narrows the meeting to, as YYYY-MM-DD, worked ' +
         'out from the Date each message was sent ("Friday" is the first Friday after that date; ' +
         '"next week" is that week\'s Monday to Friday; "tomorrow" the day after it was sent). When ' +

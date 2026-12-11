@@ -145,8 +145,9 @@ export function detectAvailabilityAsk(message: MessageMeta): Promise<Availabilit
       const raw = await useAssistant
         .getState()
         .complete(
-          'Does this email ask me (the recipient) for my availability, ask me to propose or ' +
-            'agree on a time to meet or talk, or propose talking or meeting? Reply with JSON only, no prose: ' +
+          'Does this email ask for or talk about availability (mine, the sender\'s or everyone\'s), ask ' +
+            'for a meeting or call, ask anyone to propose, find or agree on a time to meet or talk, or ' +
+            'propose a day or timeframe to meet, whether or not it names me? Reply with JSON only, no prose: ' +
             '{"asks": boolean, "durationMinutes": number | null, "senderTimeZone": string | null, ' +
             '"days": string[], "topic": string | null}. ' +
             'durationMinutes: the meeting length the email asks for, else null. senderTimeZone: an ' +

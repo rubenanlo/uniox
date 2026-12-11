@@ -265,11 +265,19 @@ export function useChatThread(
       timesStarted.current = true;
       const days = ask.days ?? [];
       lastAsk.current = { durationMin, senderZone, days };
-      const sender = latest.from?.email;
-      if (ask.checkMeeting !== false && sender) {
+      const people = meetingPeople.map((p) => p.email.toLowerCase());
+      if (ask.checkMeeting !== false && people.length) {
         setTimes('loading');
-        const found = await findMeetingWith([sender], days).catch(() => null);
+        // A meeting already planned with anyone on the thread (the most of them first).
+        const found = await findMeetingWith(people, days).catch(() => null);
         if (found) {
+          // Note it under the sender when they're invited, else the first person who is.
+          const invited = (p: Address) => !!found.with?.includes(p.email.toLowerCase());
+          const sender = latest.from?.email.toLowerCase();
+          const who =
+            meetingPeople.find((p) => p.email.toLowerCase() === sender && invited(p)) ??
+            meetingPeople.find(invited) ??
+            meetingPeople[0]!;
           const topic = ask.topic?.trim() || latest.subject.replace(/^((re|fwd?|aw|rv)\s*:\s*)+/i, '').trim() || 'This email';
           setTimes(null);
           setMeeting({ meeting: found, topic, noted: true });
@@ -277,8 +285,8 @@ export function useChatThread(
             id: latest.id,
             threadId: latest.threadId,
             topic,
-            who: latest.from?.name || sender,
-            email: sender.toLowerCase(),
+            who: who.name || who.email,
+            email: who.email.toLowerCase(),
             subject: latest.subject,
             savedAt: Date.now(),
             eventId: found.eventId,
@@ -290,7 +298,7 @@ export function useChatThread(
       }
       await findSlots(durationMin, senderZone, days);
     },
-    [latest, findSlots],
+    [latest, findSlots, meetingPeople],
   );
 
   /** Days the email names, read from its text (when the assistant's read didn't say). */
@@ -312,14 +320,15 @@ export function useChatThread(
   // An email asking when you're free gets time cards straight away.
   const timesFor = useRef<string | null>(null);
   useEffect(() => {
-    if (!latest || !latestBody || timesFor.current === latest.id) return;
+    // Wait for the user's own addresses, so they aren't counted among the thread's people.
+    if (!latest || !latestBody || !ready.own || timesFor.current === latest.id) return;
     timesFor.current = latest.id;
     void detectAvailabilityAsk(latest).then((ask) => {
       if (ask.asks && !timesStarted.current) {
         void loadTimes(ask.durationMinutes, ask.senderTimeZone, { days: parseIsoDays(ask.days), topic: ask.topic });
       }
     });
-  }, [latest, latestBody, loadTimes]);
+  }, [latest, latestBody, loadTimes, ready.own]);
 
   // An invite answer with no text ("Accepted: …") says it all in its bubble: no AI read.
   const answerOnly =
@@ -334,7 +343,8 @@ export function useChatThread(
   // The assistant's first read: a summary, reply ideas and a forward if one is asked for.
   const ideasFor = useRef<string | null>(null);
   useEffect(() => {
-    if (!latest || !latestBody || !configured || answerOnly || latestMine || ideasFor.current === latest.id) return;
+    if (!latest || !latestBody || !configured || !ready.own || answerOnly || latestMine || ideasFor.current === latest.id)
+      return;
     ideasFor.current = latest.id;
     const id = latest.id;
     setIdeas('loading');
@@ -362,7 +372,7 @@ export function useChatThread(
       },
       () => void read(),
     );
-  }, [latest, latestBody, configured, context, loadTimes, daysInText, answerOnly, latestMine]);
+  }, [latest, latestBody, configured, context, loadTimes, daysInText, answerOnly, latestMine, ready.own]);
 
   const people = times && typeof times === 'object' ? times.people : [];
   const timeLines = picks.map((s) => `• ${formatSlotForPeople(s, people)}`);
