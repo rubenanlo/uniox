@@ -1,7 +1,8 @@
-import { Link2, Sparkles, Video, X } from 'lucide-react';
-import { useState } from 'react';
+import { ChevronLeft, ChevronRight, Link2, Sparkles, Video, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import type { Account, Calendar } from '@app/shared';
 import { normalizeLink } from '../../lib/inviteDraft';
+import { addMonths, monthGrid, monthLabel, startOfMonth } from '../../lib/calendarMonth';
 import { cn } from '../../lib/utils';
 
 /** What the invite panel edits; Find a time keeps it so the footer can send it. */
@@ -30,9 +31,289 @@ function dayLabel(ms: number): string {
   return new Date(ms).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
-function timeRange(a: number, b: number): string {
-  const f = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
-  return `${f.format(a)} – ${f.format(b)}`;
+const TIME = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+const STEP_MS = 15 * 60_000;
+const DAY_MS = 86_400_000;
+
+/**
+ * A typed time on `day`: "2pm", "2:30 pm", "14:30", "1430", "9". A bare hour
+ * from 1 to 6 means the afternoon (nobody meets at 3 AM). Null when unreadable.
+ */
+export function parseTime(text: string, day: number): number | null {
+  const t = text.trim().toLowerCase().replace(/\s+/g, '').replace(/\./g, '');
+  const m = /^(\d{1,2})(?::?(\d{2}))?(a|am|p|pm)?$/.exec(t);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const min = m[2] ? Number(m[2]) : 0;
+  if (min > 59 || h > 23) return null;
+  const ap = m[3]?.[0];
+  if (ap) {
+    if (h < 1 || h > 12) return null;
+    h = (h % 12) + (ap === 'p' ? 12 : 0);
+  } else if (h >= 1 && h <= 6) h += 12;
+  const d = new Date(day);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, min).getTime();
+}
+
+const midnight = (ms: number) => {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+};
+
+// One picker open at a time; Find a time's Esc closes it before the panel.
+let closeOpenPopover: (() => void) | null = null;
+/** Close the invite's date picker if it's open; true when it was. */
+export function closeInvitePopover(): boolean {
+  if (!closeOpenPopover) return false;
+  closeOpenPopover();
+  return true;
+}
+
+type DayInfo = { everyone: boolean; mine: boolean } | null;
+
+/** The date pill: a month with a dot on days free for everyone, and one on days you have meetings. */
+function DateField({
+  slot,
+  onMove,
+  dayInfo,
+  onShowMonth,
+}: {
+  slot: { startMs: number; endMs: number };
+  onMove?: (s: { startMs: number; endMs: number }) => void;
+  dayInfo?: (day: number) => DayInfo;
+  onShowMonth?: (monthStart: number) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [month, setMonth] = useState(() => startOfMonth(slot.startMs));
+  const box = useRef<HTMLDivElement>(null);
+  const [today] = useState(() => midnight(Date.now()));
+  const picked = midnight(slot.startMs);
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    closeOpenPopover = close;
+    const away = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node)) close();
+    };
+    window.addEventListener('mousedown', away, true);
+    return () => {
+      if (closeOpenPopover === close) closeOpenPopover = null;
+      window.removeEventListener('mousedown', away, true);
+    };
+  }, [open]);
+  const showMonth = (m: number) => {
+    setMonth(m);
+    onShowMonth?.(m);
+  };
+  const pickDay = (day: number) => {
+    // Same time of day, on the new day.
+    const startMs = day + (slot.startMs - picked);
+    onMove?.({ startMs, endMs: startMs + (slot.endMs - slot.startMs) });
+    setOpen(false);
+  };
+  const { days } = monthGrid(month);
+  const thisMonth = startOfMonth(today);
+  return (
+    <div ref={box} className="relative">
+      <button
+        onClick={() => {
+          if (!open) showMonth(startOfMonth(slot.startMs));
+          setOpen((o) => !o);
+        }}
+        aria-expanded={open}
+        aria-label="Change date"
+        className={cn(
+          'border-accent/50 bg-accent/10 hover:border-accent rounded-[9px] border px-2.5 py-1 whitespace-nowrap',
+          open && 'border-accent ring-accent/25 ring-[3px]',
+        )}
+      >
+        {dayLabel(slot.startMs)}
+      </button>
+      {open && (
+        <div
+          role="dialog"
+          aria-label="Pick a day"
+          className="list-settle text-ink bg-surface/95 border-hairline absolute top-full left-0 z-30 mt-1.5 w-[272px] rounded-[16px] border p-3 shadow-[0_18px_50px_-12px_rgb(0_0_0/0.45)] backdrop-blur-xl"
+        >
+          <div className="mb-1.5 flex items-center gap-1">
+            <span className="flex-1 pl-1 text-[13px] font-semibold">{monthLabel(month)}</span>
+            <button
+              onClick={() => showMonth(addMonths(month, -1))}
+              disabled={month <= thisMonth}
+              aria-label="Previous month"
+              className="text-ink-muted hover:text-ink hover:bg-sunken/60 rounded-md p-1 disabled:opacity-30"
+            >
+              <ChevronLeft size={14} />
+            </button>
+            <button
+              onClick={() => showMonth(thisMonth)}
+              className="text-ink-muted hover:text-ink hover:bg-sunken/60 rounded-md px-1.5 py-0.5 text-[12px]"
+            >
+              Today
+            </button>
+            <button
+              onClick={() => showMonth(addMonths(month, 1))}
+              aria-label="Next month"
+              className="text-ink-muted hover:text-ink hover:bg-sunken/60 rounded-md p-1"
+            >
+              <ChevronRight size={14} />
+            </button>
+          </div>
+          <div className="grid grid-cols-7 gap-0.5 text-center">
+            {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => (
+              <span key={i} className="text-ink-faint py-0.5 text-[10px] font-semibold">
+                {d}
+              </span>
+            ))}
+            {days.map((day) => {
+              const date = new Date(day);
+              const out = date.getMonth() !== new Date(month).getMonth();
+              const weekend = date.getDay() === 0 || date.getDay() === 6;
+              const past = day < today;
+              const info = !out && !past && !weekend ? (dayInfo?.(day) ?? null) : null;
+              const sel = day === picked;
+              return (
+                <button
+                  key={day}
+                  onClick={() => pickDay(day)}
+                  // Find a time shows working days only.
+                  disabled={past || weekend}
+                  aria-label={date.toLocaleDateString(undefined, {
+                    weekday: 'long',
+                    day: 'numeric',
+                    month: 'long',
+                  })}
+                  aria-current={sel ? 'date' : undefined}
+                  className={cn(
+                    'relative flex h-[30px] items-center justify-center rounded-[8px] text-[12.5px] tabular-nums',
+                    sel
+                      ? 'bg-accent font-semibold text-white'
+                      : 'hover:bg-sunken/70 disabled:hover:bg-transparent',
+                    !sel && (out || past) && 'text-ink-faint/60',
+                    !sel && !out && !past && weekend && 'text-ink-faint',
+                    day === today && !sel && 'ring-ink-faint/60 ring-[1.5px] ring-inset',
+                  )}
+                >
+                  {date.getDate()}
+                  {info && (info.everyone || info.mine) && (
+                    <span className="absolute bottom-[3px] flex gap-[3px]">
+                      {info.everyone && (
+                        <i className={cn('h-1 w-1 rounded-full', sel ? 'bg-white' : 'bg-accent')} />
+                      )}
+                      {info.mine && (
+                        <i
+                          className={cn(
+                            'h-1 w-1 rounded-full',
+                            sel ? 'bg-white/60' : 'bg-ink-faint',
+                          )}
+                        />
+                      )}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <div className="text-ink-muted mt-2 flex gap-3 px-1 text-[10.5px]">
+            <span className="flex items-center gap-1.5">
+              <i className="bg-accent h-1.5 w-1.5 rounded-full" />
+              Everyone free
+            </span>
+            <span className="flex items-center gap-1.5">
+              <i className="bg-ink-faint h-1.5 w-1.5 rounded-full" />
+              You have meetings
+            </span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** One end of the time pill: shows the time, takes typing and ↑/↓ in 15-minute steps. */
+function TimeInput({
+  ms,
+  day,
+  label,
+  onSet,
+  onStep,
+}: {
+  ms: number;
+  day: number;
+  label: string;
+  onSet: (ms: number) => void;
+  onStep: (by: number) => void;
+}) {
+  // What's being typed; null shows the time itself.
+  const [text, setText] = useState<string | null>(null);
+  const shown = text ?? TIME.format(ms);
+  const bad = text !== null && parseTime(text, day) === null;
+  return (
+    <input
+      value={shown}
+      aria-label={label}
+      // Only as wide as the time it shows.
+      style={{ fieldSizing: 'content' } as React.CSSProperties}
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => {
+        setText(e.target.value);
+        const t = parseTime(e.target.value, day);
+        if (t !== null) onSet(t);
+      }}
+      onBlur={() => setText(null)}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          setText(null);
+          onStep(e.key === 'ArrowUp' ? STEP_MS : -STEP_MS);
+        } else if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey) {
+          e.preventDefault();
+          e.currentTarget.blur();
+        }
+      }}
+      className={cn(
+        'focus:bg-accent/25 rounded-[5px] bg-transparent px-1 py-0.5 text-center tabular-nums outline-none',
+        bad && 'text-[#e0794a]',
+      )}
+    />
+  );
+}
+
+/** The time pill, typed over in place: start moves the meeting, end changes its length. */
+function TimeField({
+  slot,
+  onMove,
+}: {
+  slot: { startMs: number; endMs: number };
+  onMove: (s: { startMs: number; endMs: number }) => void;
+}) {
+  const len = slot.endMs - slot.startMs;
+  const day = midnight(slot.startMs);
+  const sameDay = (ms: number) => midnight(ms) === day && ms < day + DAY_MS;
+  return (
+    <span className="border-accent/50 bg-accent/10 focus-within:border-accent focus-within:ring-accent/25 inline-flex items-center rounded-[9px] border px-1 whitespace-nowrap focus-within:ring-[3px]">
+      <TimeInput
+        ms={slot.startMs}
+        day={day}
+        label="Start time"
+        onSet={(t) => onMove({ startMs: t, endMs: t + len })}
+        onStep={(by) =>
+          sameDay(slot.startMs + by) &&
+          onMove({ startMs: slot.startMs + by, endMs: slot.endMs + by })
+        }
+      />
+      <span className="text-ink-faint">–</span>
+      <TimeInput
+        ms={slot.endMs}
+        day={day}
+        label="End time"
+        onSet={(t) => t > slot.startMs && onMove({ startMs: slot.startMs, endMs: t })}
+        onStep={(by) =>
+          slot.endMs + by > slot.startMs && onMove({ startMs: slot.startMs, endMs: slot.endMs + by })
+        }
+      />
+    </span>
+  );
 }
 
 /**
@@ -44,12 +325,21 @@ export function InvitePanel({
   form,
   setForm,
   slot,
+  onMove,
+  dayInfo,
+  onShowMonth,
   choices,
   onClose,
 }: {
   form: InviteForm;
   setForm: (f: (prev: InviteForm) => InviteForm) => void;
   slot: { startMs: number; endMs: number } | null;
+  /** Move the invite to a new day or time (the calendar follows). */
+  onMove?: (s: { startMs: number; endMs: number }) => void;
+  /** The month picker's dots for a day; null when it isn't loaded yet. */
+  dayInfo?: (day: number) => DayInfo;
+  /** The month picker is showing this month: load its days. */
+  onShowMonth?: (monthStart: number) => void;
   choices: { id: string; label: string }[];
   onClose: () => void;
 }) {
@@ -97,12 +387,14 @@ export function InvitePanel({
         <p className={label}>Time</p>
         {slot ? (
           <div className="flex flex-wrap items-center gap-1.5 text-[12.5px]">
-            <span className="border-accent/50 bg-accent/10 rounded-[9px] border px-2.5 py-1 whitespace-nowrap">
-              {dayLabel(slot.startMs)}
-            </span>
-            <span className="border-accent/50 bg-accent/10 rounded-[9px] border px-2.5 py-1 whitespace-nowrap tabular-nums">
-              {timeRange(slot.startMs, slot.endMs)}
-            </span>
+            <DateField slot={slot} onMove={onMove} dayInfo={dayInfo} onShowMonth={onShowMonth} />
+            {onMove ? (
+              <TimeField slot={slot} onMove={onMove} />
+            ) : (
+              <span className="border-accent/50 bg-accent/10 rounded-[9px] border px-2.5 py-1 whitespace-nowrap tabular-nums">
+                {TIME.format(slot.startMs)} – {TIME.format(slot.endMs)}
+              </span>
+            )}
             <span className="text-ink-faint">{minutes} min</span>
           </div>
         ) : (

@@ -13,7 +13,7 @@ import { api } from '../../lib/api';
 import { eventColor, softFill } from '../../lib/agenda';
 import { layoutColumns } from '../../lib/eventLayout';
 import { inviteDescriptionHtml, nextFreeFor } from '../../lib/inviteDraft';
-import { InvitePanel, inviteCalendars, type InviteForm } from './InvitePanel';
+import { closeInvitePopover, InvitePanel, inviteCalendars, type InviteForm } from './InvitePanel';
 import { cn, hueOf, initials } from '../../lib/utils';
 import { extendGrid, type AvailabilityGrid } from '../../state/availability';
 import { useTimesCalendarOpen } from './TimesCalendar';
@@ -282,6 +282,7 @@ export function PeopleCalendar({
       if (e.key !== 'Escape') return;
       e.preventDefault();
       e.stopImmediatePropagation();
+      if (closeInvitePopover()) return;
       // Esc closes the invite details first, then the picker. Opened as the
       // new-event composer (Agenda, C), the details are the whole point, so
       // Esc closes everything at once.
@@ -387,22 +388,28 @@ export function PeopleCalendar({
     addedRef.current = added;
   }, [added]);
   const loading = useRef(false);
-  const extendFrom = (at: number) => {
-    if (loading.current || at + page * 2 < days.length) return;
-    const last = grid.days[grid.days.length - 1];
-    if (last === undefined) return;
+  // The furthest day asked for while a read was running: read on to it next.
+  const wanted = useRef(0);
+  const dataRef = useRef(data);
+  useLayoutEffect(() => {
+    dataRef.current = data;
+  }, [data]);
+  const extendTo = (until: number) => {
+    const { grid: g, people: ppl } = dataRef.current;
+    const last = g.days[g.days.length - 1];
+    if (last === undefined || until <= last) return;
+    if (loading.current) {
+      wanted.current = Math.max(wanted.current, until);
+      return;
+    }
     loading.current = true;
     setExtending(true);
-    const lastDay = new Date(last);
-    const until = new Date(
-      lastDay.getFullYear(),
-      lastDay.getMonth(),
-      lastDay.getDate() + EXTEND_DAYS,
-    ).getTime();
-    void extendGrid(grid, [...people, ...addedRef.current], until)
+    void extendGrid(g, [...ppl, ...addedRef.current], until)
       .then((r) => {
-        const mine = new Set(people.map((p) => p.email));
-        setData({ grid: r.grid, people: r.people.filter((p) => mine.has(p.email)) });
+        const mine = new Set(ppl.map((p) => p.email));
+        const next = { grid: r.grid, people: r.people.filter((p) => mine.has(p.email)) };
+        dataRef.current = next;
+        setData(next);
         const grown = new Map(r.people.filter((p) => !mine.has(p.email)).map((p) => [p.email, p]));
         setAdded((a) => a.map((p) => grown.get(p.email) ?? p));
       })
@@ -410,9 +417,34 @@ export function PeopleCalendar({
       .finally(() => {
         loading.current = false;
         setExtending(false);
+        const more = wanted.current;
+        wanted.current = 0;
+        if (more) extendTo(more);
       });
   };
+  const extendFrom = (at: number) => {
+    if (at + page * 2 < days.length) return;
+    const last = grid.days[grid.days.length - 1];
+    if (last === undefined) return;
+    const lastDay = new Date(last);
+    extendTo(
+      new Date(
+        lastDay.getFullYear(),
+        lastDay.getMonth(),
+        lastDay.getDate() + EXTEND_DAYS,
+      ).getTime(),
+    );
+  };
+  // A day picked in the invite's month picker: once it's loaded, bring it into view.
+  const jumpTo = useRef<number | null>(null);
   useEffect(() => {
+    if (jumpTo.current !== null && colW) {
+      const i = days.indexOf(jumpTo.current);
+      if (i >= 0) {
+        jumpTo.current = null;
+        afterLoad.current = i - 1;
+      }
+    }
     if (afterLoad.current === null || !colW) return;
     const to = afterLoad.current;
     afterLoad.current = null;
@@ -420,7 +452,7 @@ export function PeopleCalendar({
       left: Math.max(0, Math.min(days.length - page, to)) * colW,
       behavior: 'smooth',
     });
-  }, [days.length, colW, page]);
+  }, [days, colW, page]);
 
   const lo = Math.max(6, Math.floor(grid.startHour - 1));
   const hi = Math.min(22, Math.ceil(grid.endHour + 1));
@@ -543,6 +575,43 @@ export function PeopleCalendar({
     !!everybody
       .find((p) => p.email === email)
       ?.busy?.some((b) => b.startMs < pick.endMs && b.endMs > pick.startMs);
+
+  // The invite details' date and time fields move the pick; the week follows it.
+  const moveTo = (slot: { startMs: number; endMs: number }) => {
+    setPicks([{ ...slot, outsideMine: !cellStatus(slot, ctx).inWindow }]);
+    const d = new Date(slot.startMs);
+    const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const i = days.indexOf(day);
+    if (i >= 0) {
+      if (i < first || i >= first + page) scrollToDay(i - 1);
+      return;
+    }
+    jumpTo.current = day;
+    extendTo(day + 14 * DAY_MS);
+  };
+  // The month picker's dots: a day with time free for everyone ticked, a day you have meetings.
+  const dayInfo = (day: number) => {
+    if (!known(day)) return null;
+    const len = pick ? pick.endMs - pick.startMs : grid.durationMin * 60_000;
+    const d = new Date(day);
+    const at = (m: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, m).getTime();
+    let everyone = false;
+    for (let m = grid.startHour * 60; m * 60_000 + len <= grid.endHour * 3_600_000; m += 30) {
+      const slot = { startMs: at(m), endMs: at(m) + len };
+      if (slot.startMs < now) continue;
+      const st = cellStatus(slot, ctx);
+      if (st.ok && st.inWindow) {
+        everyone = true;
+        break;
+      }
+    }
+    const mine = grid.myEvents.some((e) => e.startMs < day + DAY_MS && e.endMs > day);
+    return { everyone, mine };
+  };
+  const showMonth = (monthStart: number) => {
+    const m = new Date(monthStart);
+    extendTo(new Date(m.getFullYear(), m.getMonth() + 1, 0).getTime());
+  };
 
   // Which calendar it goes out from, and the AI's title and description.
   const loadInvite = () => {
@@ -1130,6 +1199,9 @@ export function PeopleCalendar({
               form={form}
               setForm={(fn) => setForm((f) => (f ? fn(f) : f))}
               slot={pick}
+              onMove={moveTo}
+              dayInfo={dayInfo}
+              onShowMonth={showMonth}
               choices={choices}
               onClose={startInvite ? onClose : closeInvite}
             />
