@@ -113,14 +113,24 @@ export const toMessage = (r: MessageRow): MobileMessage => {
 const answer = (a: string | null): RsvpAnswer | null =>
   a === 'accepted' || a === 'tentative' || a === 'declined' ? a : null;
 
+/**
+ * All-day events are stored as UTC midnights (the sync runs in UTC), but a day is a local
+ * thing: Dec 11 00:00 UTC is 1 AM in Paris, so the event reached into Dec 12 too. Read the
+ * stored date back as the same calendar date at local midnight.
+ */
+export const utcDateToLocal = (ms: number): number => {
+  const d = new Date(ms);
+  return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()).getTime();
+};
+
 export const toEvent = (r: EventRow): MobileEvent => ({
   id: r.id,
   accountId: r.account_id,
   calendarId: `${r.account_id}:${r.calendar_id}`,
   calendarName: r.calendar_name,
   title: r.title,
-  startMs: Number(r.start_ms),
-  endMs: Number(r.end_ms),
+  startMs: r.all_day ? utcDateToLocal(Number(r.start_ms)) : Number(r.start_ms),
+  endMs: r.all_day ? utcDateToLocal(Number(r.end_ms)) : Number(r.end_ms),
   allDay: r.all_day,
   color: r.color,
   ...(r.location ? { location: r.location } : {}),
@@ -304,15 +314,18 @@ export function supabaseApi(url: string, anonKey: string): UnioxApi {
       return blob.type ? blob : new Blob([blob], { type: att.contentType });
     },
     async events(from, to) {
+      // A day of slack each side: all-day rows are stored in UTC and only land on their
+      // local day after toEvent, so the exact window is applied after that.
       const { data, error } = await sb
         .from('events')
         .select('*')
-        .gt('end_ms', from)
-        .lt('start_ms', to)
+        .gt('end_ms', from - 86_400_000)
+        .lt('start_ms', to + 86_400_000)
         .order('start_ms');
       if (error) throw error;
+      const evs = (data as EventRow[]).map(toEvent).filter((e) => e.endMs > from && e.startMs < to);
       // Hide "Busy" mirrors and the same invite shown by a second account.
-      return dedupeMirroredEvents((data as EventRow[]).map(toEvent));
+      return dedupeMirroredEvents(evs);
     },
     async freeBusy(accountId, emails, fromMs, toMs) {
       return (await fn('mail', { action: 'freebusy', accountId, emails, fromMs, toMs })) as FreeBusy;
