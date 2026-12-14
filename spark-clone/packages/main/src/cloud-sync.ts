@@ -197,7 +197,11 @@ export class CloudSync {
           clientId: rec.clientId,
           clientSecret: rec.clientSecret,
           refreshToken: rec.refreshToken,
+          // The label is how the account is named in pickers; the sender
+          // name is the person's own name for the From line. Never mix them.
           displayName: ui.accountLabels?.[a.id] || a.displayName || undefined,
+          senderName:
+            a.displayName && a.displayName !== a.email.split('@')[0] ? a.displayName : undefined,
           color: ui.accountColors?.[a.id],
         },
       ];

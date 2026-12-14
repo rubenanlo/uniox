@@ -24,7 +24,10 @@ interface Grant {
   clientId: string;
   clientSecret: string;
   refreshToken: string;
+  /** The account's label in the app ("Work"), shown in pickers. */
   displayName?: string;
+  /** The person's name for the From line of sent mail. */
+  senderName?: string;
   color?: string;
 }
 
@@ -89,6 +92,7 @@ Deno.serve(async (req) => {
       clientSecret: a.clientSecret as string,
       refreshToken: a.refreshToken as string,
       displayName: str(a.displayName, 200) ? a.displayName : undefined,
+      senderName: str(a.senderName, 200) ? (a.senderName as string).trim() : undefined,
       color: typeof a.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(a.color) ? a.color : undefined,
     }));
   if (!grants.length) return json({ error: 'No Google accounts to share.' }, 400);
@@ -134,6 +138,7 @@ Deno.serve(async (req) => {
             user_id: userId,
             email: p.email,
             display_name: p.displayName ?? p.email,
+            sender_name: p.senderName ?? null,
             color: p.color ?? ACCOUNT_COLORS[count % ACCOUNT_COLORS.length],
             status: 'syncing',
           })
@@ -158,6 +163,7 @@ Deno.serve(async (req) => {
         if (error) throw new Error(error.message);
         if (had?.status === 'error') await db.from('accounts').update({ status: 'syncing', sync_error: null }).eq('id', accountId);
       }
+      if (had && p.senderName) await db.from('accounts').update({ sender_name: p.senderName }).eq('id', accountId);
       results.push({ email: p.email, ok: true });
     } catch (e) {
       console.error('desktop-link', p.email, e);

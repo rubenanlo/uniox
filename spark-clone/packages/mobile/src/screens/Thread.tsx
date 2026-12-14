@@ -724,12 +724,14 @@ function QuickReply({
   const [body, setBody] = useState('');
   const pick = useFilePick();
   const [busy, setBusy] = useState(false);
-  // The box answers the last sender only, like Reply; the toggle adds
-  // everyone else on the last message as Cc, like Reply all.
-  const [all, setAll] = useState(false);
+  // Like the desktop chat box, the box answers everyone on the last message
+  // (Reply all) whenever there is anyone besides the sender; the toggle drops
+  // back to the last sender only. Defaulting to the sender alone quietly
+  // dropped colleagues from work threads.
+  const [all, setAll] = useState<boolean | null>(null);
   const to = replyTo(last);
   const extra = replyAllCc(last, to, mine);
-  const toAll = all && extra.length > 0;
+  const toAll = (all ?? true) && extra.length > 0;
   const submit = async () => {
     if (!body.trim()) return;
     if (filesTooBig(pick.files)) return;
@@ -754,7 +756,7 @@ function QuickReply({
             className={`te-all${toAll ? ' on' : ''}`}
             aria-label="Reply all"
             aria-pressed={toAll}
-            onClick={() => setAll((v) => !v)}
+            onClick={() => setAll(!toAll)}
           >
             <ReplyAll size={17} />
           </button>
