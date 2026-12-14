@@ -349,6 +349,12 @@ CREATE TABLE IF NOT EXISTS thread_label_overrides (
 ALTER TABLE events ADD COLUMN attendees_json TEXT;
 UPDATE calendars SET sync_token = NULL WHERE source = 'google';
 `,
+  `
+-- A send task records when it handed the message to SMTP and when SMTP
+-- accepted it, so a timeout or a restart never sends a delivered email again.
+ALTER TABLE tasks ADD COLUMN send_started_at INTEGER;
+ALTER TABLE tasks ADD COLUMN delivered_at INTEGER;
+`,
 ];
 
 /** Crossing this version triggers the JS backfills in migrate() (idempotent). */

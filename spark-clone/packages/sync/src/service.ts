@@ -1,6 +1,6 @@
 import { ImapFlow } from 'imapflow';
 import { mkdirSync } from 'node:fs';
-import { openDatabase, type MailDb } from '@app/db';
+import { INTERRUPTED_SEND, openDatabase, type MailDb } from '@app/db';
 import type {
   Account,
   AccountConfig,
@@ -84,6 +84,8 @@ const TASK_TIMEOUT_MS = 120_000;
  * it and could deliver the email twice.
  */
 const SEND_TASK_TIMEOUT_MS = 15 * 60_000;
+/** Limit for each IMAP step after a send (copy to Sent, flags, draft cleanup). */
+const AFTER_SEND_STEP_MS = 60_000;
 const SEND_TASKS = new Set<Task['type']>(['send-draft', 'send-scheduled-now', 'schedule-send', 'save-draft']);
 
 /** Draft retention: drafts untouched for this long are purged (moved to Trash). */
@@ -1179,7 +1181,17 @@ export class SyncService {
             this.db.finishTask(task.id, 'done');
           } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
-            if (task.attempts < MAX_TASK_ATTEMPTS) {
+            // A send that reached SMTP is never retried. Delivered: it is
+            // already done, and only the Sent copy or other bookkeeping
+            // failed. No answer yet (timed out mid-send): it may have gone
+            // out, and sending again is how a recipient gets it twice.
+            const send = this.db.getTaskSendState(task.id);
+            if (send?.deliveredAt) {
+              console.error(`[sync] task ${task.id} delivered; ignoring later error:`, message);
+            } else if (send?.sendStartedAt) {
+              console.error(`[sync] task ${task.id} cut off mid-send, not retried:`, message);
+              this.db.finishTask(task.id, 'failed', `${message}. ${INTERRUPTED_SEND}`);
+            } else if (task.attempts < MAX_TASK_ATTEMPTS) {
               this.db.finishTask(task.id, 'pending', message);
               await new Promise((r) => setTimeout(r, 1_000 * task.attempts));
             } else {
@@ -1324,27 +1336,46 @@ export class SyncService {
    * message is already delivered, so a retry would only send a duplicate.
    */
   private async afterSend(accountId: string, raw: Buffer, draft: OutgoingDraft): Promise<void> {
+    // Each step gets its own limit: on a dead socket an IMAP append or mailbox
+    // lock can wait forever, and that used to hold the whole queue.
+    const step = <T>(p: Promise<T>, label: string) => withTimeout(p, AFTER_SEND_STEP_MS, label);
     try {
       const sync = this.sync(accountId);
       const sent = this.db.getFolderByRole(accountId, 'sent');
       if (sent) {
-        await sync.appendMessage(sent.path, raw, ['\\Seen']);
-        await sync.syncFolder(sent);
+        await step(sync.appendMessage(sent.path, raw, ['\\Seen']), 'copy to Sent');
+        await step(sync.syncFolder(sent), 'sync Sent');
       }
       if (draft.inReplyToMessageId) {
         const orig = this.db.getMessage(draft.inReplyToMessageId);
         const folder = orig && this.db.getFolder(orig.folderId);
         if (orig && folder) {
-          await sync.storeFlags(folder.path, [orig.uid], '\\Answered', true);
+          await step(sync.storeFlags(folder.path, [orig.uid], '\\Answered', true), 'mark answered');
           this.db.setFlagsById(orig.id, { answered: true });
         }
       }
       if (draft.deleteDraftMessageId) {
-        await this.deleteDraftMessage(accountId, draft.deleteDraftMessageId);
+        await step(this.deleteDraftMessage(accountId, draft.deleteDraftMessageId), 'delete draft');
       }
     } catch (err) {
       console.error('[sync] post-send bookkeeping failed (mail WAS sent):', err);
     }
+  }
+
+  /**
+   * Hand a message to SMTP and record the outcome on the task, so the retry
+   * path knows whether it may send again. An SMTP error means nothing went
+   * out and a retry is safe; success marks the task done at once.
+   */
+  private async deliver(taskId: number, send: () => Promise<unknown>): Promise<void> {
+    this.db.markSendStarted(taskId);
+    try {
+      await send();
+    } catch (err) {
+      this.db.clearSendStarted(taskId);
+      throw err;
+    }
+    this.db.markSendDelivered(taskId);
   }
 
   private async execute(task: TaskRow): Promise<void> {
@@ -1355,9 +1386,9 @@ export class SyncService {
         if (!account) throw new Error('account not ready');
         const password = await this.freshSecret(account.id);
         const raw = await composeRaw(this.db, account, t.draft, this.attachmentsDir);
-        await smtpSend(account, password, t.draft, raw);
-        // Past this point the mail is out: nothing may throw back into the
-        // task retry path, or the recipient gets the message again.
+        await this.deliver(task.id, () => smtpSend(account, password, t.draft, raw));
+        // Past this point the mail is out and the task is recorded as done,
+        // so neither a failure nor a timeout below can send it again.
         await this.afterSend(account.id, raw, t.draft);
         this.delta({ kind: 'threads-changed', accountIds: [account.id] });
         break;
@@ -1562,7 +1593,7 @@ export class SyncService {
         this.db.setScheduledStatus(t.scheduledId, 'sending');
         const raw = Buffer.from(row.raw, 'utf8');
         try {
-          await smtpSend(account, password, row.draft, raw);
+          await this.deliver(task.id, () => smtpSend(account, password, row.draft, raw));
         } catch (err) {
           this.db.setScheduledStatus(t.scheduledId, 'overdue');
           throw err;
