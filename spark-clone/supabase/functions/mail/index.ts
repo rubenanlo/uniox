@@ -2,6 +2,7 @@ import { admin, callerId } from '../_shared/db.ts';
 import { cors, json, preflight } from '../_shared/cors.ts';
 import { type Addr, accessToken, buildMime, CAL, encodeB64Url, GMAIL, GMAIL_UPLOAD, type GmailMessage, gfetch, parseMessage } from '../_shared/google.ts';
 import { type AccountRow, forgetPriorityCache, priorityLabelId, syncCalendar, syncThread } from '../_shared/mailsync.ts';
+import { learnSenderName } from '../_shared/sender.ts';
 
 type Body =
   | { action: 'archive' | 'trash' | 'inbox'; threadId: string }
@@ -38,9 +39,15 @@ Deno.serve(async (req) => {
   const b = (await req.json()) as Body;
 
   const account = async (id: string) => {
-    const { data } = await db.from('accounts').select('id, user_id, email, display_name, history_id, calendar_synced_at').eq('id', id).eq('user_id', userId).single();
+    const { data } = await db
+      .from('accounts')
+      .select('id, user_id, email, display_name, sender_name, history_id, calendar_synced_at')
+      .eq('id', id)
+      .eq('user_id', userId)
+      .single();
     if (!data) throw new Error('account not found');
-    return data as AccountRow & { display_name: string };
+    const row = data as AccountRow & { display_name: string | null; sender_name: string | null };
+    return { ...row, sender_name: row.sender_name || (await learnSenderName(db, row)) };
   };
   const thread = async (id: string) => {
     const { data } = await db.from('threads').select('id, account_id, gmail_thread_id').eq('id', id).eq('user_id', userId).single();
@@ -125,7 +132,7 @@ Deno.serve(async (req) => {
         }
         const mime = buildMime({
           attachments: files,
-          from: { email: acct.email, name: acct.display_name || undefined },
+          from: { email: acct.email, name: acct.sender_name || undefined },
           to: b.to,
           cc: b.cc,
           bcc: b.bcc ?? [],
@@ -275,7 +282,7 @@ Deno.serve(async (req) => {
             `SUMMARY:${esc(summary)}`,
             ...(g.location ? [`LOCATION:${esc(g.location)}`] : []),
             `ORGANIZER${g.organizer.displayName ? `;CN=${q(g.organizer.displayName)}` : ''}:mailto:${g.organizer.email}`,
-            `ATTENDEE;PARTSTAT=TENTATIVE${acct.display_name ? `;CN=${q(acct.display_name)}` : ''}:mailto:${acct.email}`,
+            `ATTENDEE;PARTSTAT=TENTATIVE${acct.sender_name ? `;CN=${q(acct.sender_name)}` : ''}:mailto:${acct.email}`,
             ...(b.note?.trim() ? [`COMMENT:${esc(b.note.trim())}`] : []),
             'END:VEVENT',
             'END:VCALENDAR',
@@ -284,11 +291,11 @@ Deno.serve(async (req) => {
             .join('\r\n') + '\r\n';
         const when = b.label?.slice(0, 80) || new Date(b.startMs).toUTCString();
         const mime = buildMime({
-          from: { email: acct.email, name: acct.display_name || undefined },
+          from: { email: acct.email, name: acct.sender_name || undefined },
           to: [{ email: g.organizer.email, name: g.organizer.displayName }],
           cc: [],
           subject: `New time proposed: ${summary}`,
-          body: `${acct.display_name || acct.email} proposed a new time for ${summary}: ${when}.${b.note?.trim() ? `\n\n${b.note.trim()}` : ''}`,
+          body: `${acct.sender_name || acct.email} proposed a new time for ${summary}: ${when}.${b.note?.trim() ? `\n\n${b.note.trim()}` : ''}`,
           calendar: { method: 'COUNTER', content: ics },
         });
         await gfetch(token, `${GMAIL}/messages/send`, { method: 'POST', body: JSON.stringify({ raw: encodeB64Url(mime) }) });
