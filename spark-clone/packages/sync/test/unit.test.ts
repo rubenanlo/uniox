@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MailDb } from '@app/db';
-import type { DeltaEvent, SyncToMain } from '@app/shared';
+import type { DeltaEvent, OutgoingDraft, SyncToMain, TaskRow } from '@app/shared';
 import {
   appFolderPath,
   isAppNamespacePath,
@@ -919,6 +919,70 @@ describe('storage sweep', () => {
     expect(db.raw.prepare(`SELECT count(*) AS c FROM tasks`).get()).toEqual({ c: 0 });
     expect(db.raw.prepare(`SELECT count(*) AS c FROM threads`).get()).toEqual({ c: 0 });
     await svc.shutdown();
+  });
+});
+
+describe('send task retries', () => {
+  type Loop = {
+    db: MailDb;
+    runTaskLoop(): Promise<void>;
+    execute(task: TaskRow): Promise<void>;
+    deliver(taskId: number, send: () => Promise<unknown>): Promise<void>;
+  };
+  const never = () => new Promise<never>(() => {});
+
+  async function runOneSend(execute: (loop: Loop, task: TaskRow) => Promise<void>) {
+    vi.useFakeTimers();
+    const svc = new SyncService(() => {});
+    svc.init(':memory:', mkdtempSync(join(tmpdir(), 'send-retry-')));
+    const loop = svc as unknown as Loop;
+    // init queues its own housekeeping (draft purge); only the send is under test
+    loop.execute = async (task) => {
+      if (task.payload.type === 'send-draft') await execute(loop, task);
+    };
+    const id = loop.db.enqueueTask({ type: 'send-draft', draft: {} as OutgoingDraft });
+    const done = loop.runTaskLoop();
+    // well past the 15-minute send limit and every retry backoff
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    await done;
+    vi.useRealTimers();
+    const row = loop.db.raw.prepare(`SELECT status, attempts FROM tasks WHERE id = ?`).get(id);
+    await svc.shutdown();
+    return row as { status: string; attempts: number };
+  }
+
+  it('does not send again when the Sent copy hangs after delivery', async () => {
+    let smtp = 0;
+    const row = await runOneSend(async (loop, task) => {
+      await loop.deliver(task.id, async () => smtp++);
+      await never(); // IMAP append to Sent stuck on a dead socket
+    });
+    expect(smtp).toBe(1);
+    expect(row).toEqual({ status: 'done', attempts: 1 });
+  });
+
+  it('does not send again when SMTP never answers', async () => {
+    let smtp = 0;
+    const row = await runOneSend(async (loop, task) => {
+      await loop.deliver(task.id, () => {
+        smtp++;
+        return never();
+      });
+    });
+    expect(smtp).toBe(1);
+    expect(row).toEqual({ status: 'failed', attempts: 1 });
+  });
+
+  it('still retries when SMTP refuses the message', async () => {
+    let smtp = 0;
+    const row = await runOneSend(async (loop, task) => {
+      await loop.deliver(task.id, async () => {
+        smtp++;
+        if (smtp < 2) throw new Error('421 try again later');
+      });
+    });
+    expect(smtp).toBe(2);
+    expect(row).toEqual({ status: 'done', attempts: 2 });
   });
 });
 
