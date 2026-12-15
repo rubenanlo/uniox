@@ -37,9 +37,12 @@ export type BriefRef =
       title: string;
       attendees?: { name: string; email: string }[];
       description?: string;
+      /** Uniox can edit it (Notion events can't take an agenda). */
+      editable?: boolean;
     };
 
-export type BriefAction = 'open' | 'reply' | 'prep';
+/** What an item's button does: draft a reply, prep a meeting, or nudge an ask of yours that got no answer. */
+export type BriefAction = 'open' | 'reply' | 'prep' | 'nudge';
 
 export interface BriefItem {
   title: string;
@@ -82,7 +85,7 @@ EACH ITEM:
 - title: at most 10 words, in their words, never a subject line or anyone else's phrasing copied in.
 - text: ONE sentence. Source in prose (tool, person, when) plus the substance. For needs: the ask itself, in the sender's words if a short quote does it (verbatim only), and why it matters today. For prep: tomorrow's thing and what the prep actually is. For resolved: what closed, who closed it, when, the outcome.
 - source: the exact phrase inside text that names where it lives, e.g. "in email last night", "on your calendar", "in the SDSN15 thread". It must appear in text exactly once.
-- action: "reply" when a reply could be drafted, "prep" for a meeting prep item, otherwise "open".
+- action: "reply" when a reply could be drafted, "nudge" when it is their own ask that got no answer and a short follow-up would help, "prep" for a meeting prep item, otherwise "open".
 
 VOICE: observe and hand over. Never command ("you need to reply" -> state what's true). Never apologize. Never pad ("you've got this!"). Never review ("genuinely packed"; still/again/finally). Never narrate process. Never reproach ("you missed this" -> "...in a thread you weren't in"). No em dashes.
 
@@ -138,6 +141,17 @@ const clean = (v: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
+/**
+ * The model's action, kept only where its button can work: a reply on a
+ * thread waiting on them, a nudge on their own unanswered ask (the model may
+ * call either one "reply"), prep on an event.
+ */
+export function itemAction(action: string, c: Candidate): BriefAction {
+  if (c.ref.type === 'event') return action === 'prep' ? 'prep' : 'open';
+  if (action !== 'reply' && action !== 'nudge') return 'open';
+  return c.kind === 'sent' ? 'nudge' : 'reply';
+}
+
 function items(
   raw: unknown,
   byId: Map<string, Candidate>,
@@ -153,19 +167,13 @@ function items(
     if (!c || !title || !text || used.has(c.id)) continue;
     used.add(c.id);
     const source = clean(str(r?.source));
-    const action = str(r?.action);
     out.push({
       title,
       text,
       // A source phrase that isn't in the sentence can't be the link.
       source: source && text.includes(source) ? source : '',
       ref: c.ref,
-      action:
-        action === 'reply' && c.ref.type === 'thread'
-          ? 'reply'
-          : action === 'prep' && c.ref.type === 'event'
-            ? 'prep'
-            : 'open',
+      action: itemAction(str(r?.action), c),
     });
     if (out.length >= max) break;
   }
@@ -199,3 +207,34 @@ export function checkBrief(
     resolved,
   };
 }
+
+/* ───────────── The buttons ───────────── */
+
+export type DraftKind = 'reply' | 'nudge';
+
+/** What the draft should say, from the brief's own sentence about the item. */
+export function draftAsk(kind: DraftKind, item: Pick<BriefItem, 'title' | 'text'>): string {
+  return kind === 'nudge'
+    ? 'Write a short, friendly follow-up to my own last message in this thread, which got no answer. ' +
+        'Ask again for what I asked, in a sentence or two, without guilt-tripping and without ' +
+        `apologising. Why it matters now, from my morning brief: "${item.title}: ${item.text}"`
+    : 'Write my reply to the latest message in this thread. Answer what was asked, as far as the ' +
+        'thread lets me; where only I can know something, leave a short [bracketed] gap to fill ' +
+        `rather than inventing it. Why it matters today, from my morning brief: "${item.title}: ${item.text}"`;
+}
+
+const AGENDA_HEAD = 'Agenda';
+const AGENDA_RE = /(?:<p>|\n)?(?:<b>)?Agenda(?:<\/b>)?(?:<br>|\n)(?:\d\. [^\n<]*(?:<br>|\n)?)+(?:<\/p>)?\s*$/;
+
+/**
+ * The invite's description with the agenda added at the end, replacing one
+ * added before. HTML descriptions (what Google keeps) get HTML; plain ones text.
+ */
+export function withAgenda(description: string | undefined, agenda: string[]): string {
+  const desc = (description ?? '').replace(AGENDA_RE, '').trimEnd();
+  const html = /<[a-z][^>]*>/i.test(desc);
+  const lines = agenda.map((a, i) => `${i + 1}. ${a}`);
+  if (html) return `${desc}<p><b>${AGENDA_HEAD}</b><br>${lines.join('<br>')}</p>`;
+  return `${desc ? `${desc}\n\n` : ''}${AGENDA_HEAD}\n${lines.join('\n')}`;
+}
+

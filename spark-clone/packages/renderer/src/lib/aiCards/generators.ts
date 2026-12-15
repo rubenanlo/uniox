@@ -99,7 +99,7 @@ export async function makeReplyCard(): Promise<ReplyCard> {
 
 /* ───────────── On your plate (Notion) ───────────── */
 
-async function loadBoard() {
+export async function loadBoard() {
   const k = useKanban.getState();
   if (!k.configured) throw new Error('Connect your Notion board in Settings first.');
   const board = await api.query('notion:board', undefined);
@@ -287,7 +287,7 @@ export async function makeMeetingsCard(): Promise<MeetingsCard> {
   };
 }
 
-async function gatherMeeting(
+export async function gatherMeeting(
   e: CalendarEvent,
   mine: Set<string>,
   tasks: KanbanCard[],

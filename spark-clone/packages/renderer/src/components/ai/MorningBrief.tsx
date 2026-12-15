@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Check } from 'lucide-react';
 import type { CalendarEvent } from '@app/shared';
 import { useBrief } from '../../state/brief';
 import { useUi } from '../../state/store';
 import { useCalendar } from '../../state/calendar';
-import { useAssistant } from '../../state/assistant';
-import { runAssistantAction } from '../../lib/assistantContext';
 import type { Brief, BriefItem, BriefRef } from '../../lib/brief/compose';
 import { TERRAIN_H, TERRAIN_W, type DayShape, type Motif } from '../../lib/brief/shape';
-import { clock } from '../../lib/aiCards/util';
 import { CARD_SPRING, prefersReducedMotion } from './cardMotion';
 import { api } from '../../lib/api';
+import { DraftFold, PrepFold } from './BriefFold';
 
 /* ───────────── Motion ───────────── */
 
@@ -124,29 +123,7 @@ function openRef(ref: BriefRef) {
     .catch(() => {});
 }
 
-function draftReply(ref: BriefRef) {
-  if (ref.type !== 'thread') return;
-  openRef(ref);
-  // The reader loads the thread first; the reply drafts from what it shows.
-  window.setTimeout(() => void runAssistantAction('reply-thread'), 350);
-}
-
-function prep(ref: BriefRef) {
-  if (ref.type !== 'event') return;
-  useBrief.getState().close();
-  const a = useAssistant.getState();
-  a.setOpen(true);
-  const who = ref.attendees?.map((p) => p.name || p.email).join(', ');
-  a.send(
-    `Prep me for "${ref.title}" at ${clock(ref.startMs)}.`,
-    `The meeting: ${ref.title}, ${clock(ref.startMs)}–${clock(ref.endMs)}` +
-      (who ? `, with ${who}` : '') +
-      (ref.description ? `.\nDescription:\n${ref.description}` : '.') +
-      '\n\nGive a short brief: an agenda I could open with, what is still open, and what to bring.',
-  );
-}
-
-const ACTION_LABEL = { reply: 'Draft the reply', prep: 'Prep with me' } as const;
+const ACTION_LABEL = { reply: 'Draft the reply', prep: 'Prep the meeting', nudge: 'Nudge them' } as const;
 
 /* ───────────── Drawing ───────────── */
 
@@ -259,29 +236,54 @@ function Sentence({ item }: { item: BriefItem }) {
   );
 }
 
+/**
+ * One item of a list. Its button unfolds a box under it (a draft, a nudge or
+ * the meeting's prep) instead of leaving the brief; once a draft goes out the
+ * item is marked done.
+ */
+function Item({ it, i, buttons }: { it: BriefItem; i: number; buttons?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+  const closed = useCallback(() => setOpen(false), []);
+  const action = buttons && it.action && it.action !== 'open' ? it.action : null;
+  return (
+    <li data-mb-part className={open ? 'mb-on' : done ? 'mb-done' : undefined}>
+      <span className="mb-num">{done ? <Check size={13} /> : i + 1}</span>
+      <div className="min-w-0">
+        <button className="mb-title" onClick={() => openRef(it.ref)}>
+          {it.title}
+        </button>
+        <p>
+          <Sentence item={it} />
+        </p>
+        {open && action === 'prep' ? (
+          <PrepFold item={it} onClosed={closed} />
+        ) : open && action ? (
+          <DraftFold
+            item={it}
+            kind={action === 'nudge' ? 'nudge' : 'reply'}
+            onClosed={closed}
+            onSent={setDone}
+          />
+        ) : done ? (
+          <p className="mb-done-note">{done}</p>
+        ) : (
+          action && (
+            <button className="mb-btn" onClick={() => setOpen(true)}>
+              {ACTION_LABEL[action]}
+            </button>
+          )
+        )}
+      </div>
+    </li>
+  );
+}
+
 function Items({ items, buttons }: { items: BriefItem[]; buttons?: boolean }) {
   return (
     <ol className="mb-list">
       {items.map((it, i) => (
-        <li key={i} data-mb-part>
-          <span className="mb-num">{i + 1}</span>
-          <div>
-            <button className="mb-title" onClick={() => openRef(it.ref)}>
-              {it.title}
-            </button>
-            <p>
-              <Sentence item={it} />
-            </p>
-            {buttons && it.action && it.action !== 'open' && (
-              <button
-                className="mb-btn"
-                onClick={() => (it.action === 'reply' ? draftReply(it.ref) : prep(it.ref))}
-              >
-                {ACTION_LABEL[it.action]}
-              </button>
-            )}
-          </div>
-        </li>
+        <Item key={i} it={it} i={i} buttons={buttons} />
       ))}
     </ol>
   );
@@ -386,6 +388,15 @@ export function MorningBrief() {
     if (!open) return;
     sheet.current?.focus();
     const onKey = (e: KeyboardEvent) => {
+      // The composer (Edit ⌘E) and a draft box's own pickers and menus take their keys first.
+      if (useUi.getState().composer || document.querySelector('[data-mb-modal],[data-mb-menu]')) return;
+      if (e.key === 'Escape' && e.target instanceof Element && e.target.closest('[data-mb-fold]')) {
+        // Esc in a draft box steps out of it; a second Esc closes the brief.
+        e.preventDefault();
+        e.stopPropagation();
+        sheet.current?.focus();
+        return;
+      }
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();

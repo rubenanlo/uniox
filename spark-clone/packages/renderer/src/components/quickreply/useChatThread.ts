@@ -119,9 +119,14 @@ export function useChatThread(
     markRead?: boolean;
     /** Keep stored drafts in `messages` (the reading pane shows them inline). */
     withDrafts?: boolean;
+    /**
+     * Only the reply: no first read and no time cards (the morning brief's
+     * draft box already knows what to say, and should not spend a call).
+     */
+    quiet?: boolean;
   } = {},
 ) {
-  const { accountIdHint, markRead = false, withDrafts = false } = opts;
+  const { accountIdHint, markRead = false, withDrafts = false, quiet = false } = opts;
   const [messages, setMessages] = useState<MessageMeta[]>([]);
   const [bodies, setBodies] = useState<Record<string, MessageBodyPayload>>({});
   const [loaded, setLoaded] = useState(false);
@@ -307,14 +312,14 @@ export function useChatThread(
   // An email asking when you're free gets time cards straight away.
   const timesFor = useRef<string | null>(null);
   useEffect(() => {
-    if (!latest || !latestBody || timesFor.current === latest.id) return;
+    if (quiet || !latest || !latestBody || timesFor.current === latest.id) return;
     timesFor.current = latest.id;
     void detectAvailabilityAsk(latest).then((ask) => {
       if (ask.asks && !timesStarted.current) {
         void loadTimes(ask.durationMinutes, ask.senderTimeZone, { days: parseIsoDays(ask.days), topic: ask.topic });
       }
     });
-  }, [latest, latestBody, loadTimes]);
+  }, [latest, latestBody, loadTimes, quiet]);
 
   // An invite answer with no text ("Accepted: …") says it all in its bubble: no AI read.
   const answerOnly =
@@ -329,7 +334,8 @@ export function useChatThread(
   // The assistant's first read: a summary, reply ideas and a forward if one is asked for.
   const ideasFor = useRef<string | null>(null);
   useEffect(() => {
-    if (!latest || !latestBody || !configured || answerOnly || latestMine || ideasFor.current === latest.id) return;
+    if (quiet || !latest || !latestBody || !configured || answerOnly || latestMine || ideasFor.current === latest.id)
+      return;
     ideasFor.current = latest.id;
     const id = latest.id;
     setIdeas('loading');
@@ -357,7 +363,7 @@ export function useChatThread(
       },
       () => void read(),
     );
-  }, [latest, latestBody, configured, context, loadTimes, daysInText, answerOnly, latestMine]);
+  }, [latest, latestBody, configured, context, loadTimes, daysInText, answerOnly, latestMine, quiet]);
 
   const people = times && typeof times === 'object' ? times.people : [];
   const timeLines = picks.map((s) => `• ${formatSlotForPeople(s, people)}`);
@@ -420,14 +426,13 @@ export function useChatThread(
     return () => window.clearTimeout(timer);
   }, [landed]);
 
-  const send = (typedText?: string) => {
-    if (!latest) return;
-    const text = replyText(typedText);
-    if (!text) return fieldRef.current?.focus();
-    if (!recipients.to.length) return void toast('Nobody to reply to on this email');
+  /** The reply as it would go out now (signature and quote included), or null with nothing to send. */
+  const replyDraft = (typedText?: string): OutgoingDraft | null => {
+    if (!latest) return null;
+    if (!replyText(typedText) || !recipients.to.length) return null;
     const sig = signatures[accountId] ?? '';
     const body = replyHtml(typedText);
-    const draftOut: OutgoingDraft = {
+    return {
       accountId,
       to: recipients.to,
       cc: recipients.cc,
@@ -438,6 +443,14 @@ export function useChatThread(
       inReplyToMessageId: latest.id,
       attachments: [],
     };
+  };
+
+  const send = (typedText?: string) => {
+    if (!latest) return;
+    const text = replyText(typedText);
+    if (!text) return fieldRef.current?.focus();
+    if (!recipients.to.length) return void toast('Nobody to reply to on this email');
+    const draftOut = replyDraft(typedText)!;
     queue('reply', draftOut, text, recipients.to.map((a) => firstName(a)).join(', '));
     if (typedText === undefined) {
       setDraft('');
@@ -446,7 +459,6 @@ export function useChatThread(
       setCcOpen(false);
     }
   };
-
   const undo = (o: ChatOutgoing) => {
     if (!o.cancel()) return;
     setOutgoing((list) => list.filter((x) => x.id !== o.id));
@@ -564,6 +576,7 @@ export function useChatThread(
 
   return {
     threadId,
+    context,
     messages,
     mail,
     bodies,
@@ -611,6 +624,7 @@ export function useChatThread(
     editorRef,
     replyText,
     replyHtml,
+    replyDraft,
     send,
     queue,
     undo,
