@@ -1555,3 +1555,213 @@ html[data-island='frosted'] .qr-bubble-in:has(> .qr-fold) {
 .dark .glass-tip {
   box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.1), 0 4px 14px rgb(0 0 0 / 0.5);
 }
+
+/* Morning brief (components/ai/MorningBrief.tsx): a frosted sheet over Home
+   carrying the /morning page — Fraunces headline, one drawn line for the day,
+   three acts, then Needs attention and Resolved. The accent colour is kept for
+   buttons and the one drawing accent. */
+@font-face {
+  font-family: 'Fraunces';
+  font-weight: 600;
+  font-display: block;
+  src: url('./assets/fonts/fraunces-latin-600-normal.woff2') format('woff2');
+}
+.mb-sheet {
+  --mb-ink: #1d1c22;
+  --mb-soft: rgb(23 20 42 / 0.66);
+  --mb-grey: rgb(23 20 42 / 0.32);
+  --mb-rule: rgb(23 20 42 / 0.09);
+  /* Buttons and the one drawing accent follow the user's accent colour. */
+  --mb-clay: var(--color-accent);
+  color: var(--mb-ink);
+}
+.dark .mb-sheet {
+  --mb-ink: #f4f3f8;
+  --mb-soft: rgb(255 255 255 / 0.72);
+  --mb-grey: rgb(255 255 255 / 0.36);
+  --mb-rule: rgb(255 255 255 / 0.12);
+}
+.mb-tools {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 40px 10px;
+  font-size: 12px;
+  color: var(--mb-soft);
+}
+.mb-tools button {
+  margin-left: 12px;
+  color: var(--mb-soft);
+}
+.mb-tools button:hover:not(:disabled) {
+  color: var(--mb-ink);
+}
+.mb-tools kbd {
+  margin-left: 4px;
+  border: 1px solid var(--mb-rule);
+  border-radius: 5px;
+  padding: 0 5px;
+  font: 10.5px var(--font-mono);
+}
+.mb-top {
+  padding: 22px 40px 26px;
+  border-bottom: 1px solid var(--mb-rule);
+}
+.mb-bot {
+  padding: 22px 40px 40px;
+}
+.mb-date {
+  font-size: 13px;
+  color: var(--mb-soft);
+}
+.mb-head {
+  font: 600 36px/1.12 'Fraunces', Georgia, serif;
+  margin-top: 6px;
+  max-width: 26ch;
+  letter-spacing: -0.005em;
+}
+.mb-ink {
+  stroke: var(--mb-ink);
+}
+.mb-clay {
+  stroke: var(--mb-clay);
+}
+.mb-dot {
+  fill: var(--mb-ink);
+}
+/* Dots and motifs scale and turn about their own centre. */
+.mb-pivot {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.mb-grey {
+  fill: var(--mb-grey);
+}
+.mb-hollow {
+  fill: transparent;
+  stroke: var(--mb-ink);
+}
+.mb-acts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 6px;
+}
+.mb-acts > div {
+  padding: 0 18px;
+  border-left: 1px solid var(--mb-rule);
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--mb-soft);
+}
+.mb-acts > div:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+.mb-acts b {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12.5px;
+  color: var(--mb-ink);
+}
+.mb-bot h2 {
+  font-size: 14.5px;
+  font-weight: 600;
+  margin: 8px 0 4px;
+}
+.mb-list {
+  margin-bottom: 18px;
+}
+.mb-list li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  padding: 12px 0;
+  border-bottom: 1px solid var(--mb-rule);
+}
+.mb-list li:last-child {
+  border-bottom: 0;
+}
+.mb-num {
+  font-size: 12.5px;
+  color: var(--mb-grey);
+  padding-top: 1px;
+}
+.mb-title {
+  display: block;
+  text-align: left;
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+.mb-title:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--mb-grey);
+  text-underline-offset: 3px;
+}
+.mb-list p,
+.mb-calm {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--mb-soft);
+}
+.mb-src {
+  display: inline;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--mb-grey);
+  text-underline-offset: 3px;
+}
+.mb-src:hover {
+  color: var(--mb-ink);
+}
+.mb-btn {
+  margin-top: 9px;
+  background: var(--mb-clay);
+  color: #fff;
+  border-radius: 8px;
+  padding: 7px 14px;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.mb-btn:hover {
+  filter: brightness(0.92);
+}
+.mb-skel {
+  border-radius: 6px;
+  background: var(--mb-rule);
+  animation: mb-pulse 1.4s ease-in-out infinite;
+}
+@keyframes mb-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (max-width: 720px) {
+  .mb-acts {
+    grid-template-columns: 1fr;
+  }
+  .mb-acts > div {
+    padding: 10px 0;
+    border-left: 0;
+    border-top: 1px solid var(--mb-rule);
+  }
+  .mb-acts > div:first-child {
+    border-top: 0;
+  }
+  .mb-top,
+  .mb-bot,
+  .mb-tools {
+    padding-left: 22px;
+    padding-right: 22px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mb-skel {
+    animation: none;
+  }
+}
+/* Content fades under the tools row instead of being cut at a hard edge. */
+.mb-scroll {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 16px);
+  mask-image: linear-gradient(to bottom, transparent, #000 16px);
+}

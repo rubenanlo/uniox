@@ -15,6 +15,7 @@ import { RollingNumber } from './RollingNumber';
 import { CARD_LAYOUT_MS, CARD_SPRING } from './ai/cardMotion';
 import { AiCardsRow } from './ai/AiCards';
 import { AiSidePanel } from './ai/AiSidePanel';
+import { MorningBrief } from './ai/MorningBrief';
 import { useTodayCards } from '../state/aiCards';
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -501,6 +502,7 @@ export function HomeView() {
         <AiCardsRow onShownChange={onCardRow} />
       </div>
       <AiSidePanel />
+      <MorningBrief />
     </div>
   );
 }
