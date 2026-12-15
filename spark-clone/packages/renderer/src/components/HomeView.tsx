@@ -408,7 +408,7 @@ export function HomeView() {
   }
 
   return (
-    <div className="relative flex h-full flex-col">
+    <div className="relative flex h-full flex-col overflow-clip">
       {/* sdsn-crm Admin's halftone wave washes the top of Home behind the
           greeting, feathered out before the priority list. */}
       <HalftoneWave className="home-wave pointer-events-none absolute inset-x-0 top-0 h-[440px] w-full" />

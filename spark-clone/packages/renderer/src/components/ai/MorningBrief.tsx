@@ -13,37 +13,37 @@ import { BriefAgendas } from '../agenda/BriefAgendas';
 
 /* ───────────── Motion ───────────── */
 
-const OPEN_CLIP = 'inset(0px 0px 0px 0px round 26px)';
-const SHUT_CLIP = 'inset(0px 0px 100% 0px round 26px)';
-
-/** The sheet unfolds top to bottom on the Home cards' spring, with one light sweep. */
+/**
+ * The sheet comes up from the bottom edge like a card pulled out from below,
+ * on the Home cards' spring, with one light sweep once it lands.
+ */
 function unfoldSheet(el: HTMLElement) {
   if (prefersReducedMotion()) return;
   el.animate(
     [
-      { clipPath: SHUT_CLIP, transform: 'translateY(-14px) scale(.985)', opacity: 0.3 },
-      { clipPath: OPEN_CLIP, transform: 'none', opacity: 1 },
+      { transform: 'translateY(100%)', opacity: 0.6 },
+      { transform: 'none', opacity: 1 },
     ],
-    { duration: 620, easing: CARD_SPRING, fill: 'backwards' },
+    { duration: 640, easing: CARD_SPRING, fill: 'backwards' },
   );
   el.querySelector<HTMLElement>('[data-mb-sheen]')?.animate(
     [
       { transform: 'translateX(-140%) skewX(-18deg)' },
       { transform: 'translateX(420%) skewX(-18deg)' },
     ],
-    { duration: 1100, delay: 320, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'backwards' },
+    { duration: 1100, delay: 360, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'backwards' },
   );
 }
 
-/** Folds back up; resolves when it is out of sight. */
+/** Slides back down out of sight; resolves when it is gone. */
 function foldSheet(el: HTMLElement): Promise<unknown> {
   if (prefersReducedMotion()) return Promise.resolve();
   return el.animate(
     [
-      { clipPath: OPEN_CLIP, transform: 'none', opacity: 1 },
-      { clipPath: SHUT_CLIP, transform: 'translateY(-10px)', opacity: 0.2 },
+      { transform: 'none', opacity: 1 },
+      { transform: 'translateY(100%)', opacity: 0.6 },
     ],
-    { duration: 320, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' },
+    { duration: 340, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' },
   ).finished;
 }
 
@@ -419,9 +419,9 @@ export function MorningBrief() {
       ref={sheet}
       tabIndex={-1}
       aria-label="Morning brief"
-      className="ai-glass mb-sheet absolute inset-x-4 top-4 bottom-4 z-30 mx-auto flex max-w-[900px] flex-col overflow-hidden rounded-[26px] outline-none"
+      className="ai-glass mb-sheet absolute inset-x-4 top-4 bottom-0 z-30 mx-auto flex max-w-[900px] flex-col overflow-hidden rounded-t-[26px] rounded-b-none outline-none"
     >
-      <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-[26px]">
+      <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-t-[26px]">
         <div data-mb-sheen className="ai-sheen absolute inset-y-0 left-0 w-1/4 opacity-80" />
       </div>
       <div className="mb-tools">
