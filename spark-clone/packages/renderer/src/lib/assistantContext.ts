@@ -3,6 +3,7 @@ import type { MessageMeta } from '@app/shared';
 import { useAssistant } from '../state/assistant';
 import { useKanban } from '../state/kanban';
 import { useAiCards } from '../state/aiCards';
+import { useBrief } from '../state/brief';
 import { useUi } from '../state/store';
 import { api } from './api';
 import { getComposerAccountId, getDraftText, replaceDraftBody } from './composerBridge';
@@ -15,6 +16,7 @@ export type AssistantAction =
   | 'summarize-emails'
   | 'summarize-tasks'
   | 'today-events'
+  | 'morning-brief'
   | 'card-reply'
   | 'card-tasks'
   | 'card-meetings'
@@ -147,6 +149,14 @@ export async function runAssistantAction(
     case 'today-events': {
       a.setOpen(true);
       await sendToday('What events do I have today?');
+      return;
+    }
+    case 'morning-brief': {
+      // The brief is a sheet over Home.
+      const ui = useUi.getState();
+      if (ui.view !== 'home') ui.setView('home');
+      if (ui.kanbanOpen) ui.setKanbanOpen(false);
+      void useBrief.getState().show();
       return;
     }
     case 'card-reply':
