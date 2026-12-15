@@ -9,6 +9,8 @@ import { cn } from '../../lib/utils';
 import { useAccounts } from '../../state/queries';
 import { useCalendar } from '../../state/calendar';
 import { AgendaDetailsPanel, AgendaShortcutsPanel } from './AgendaPane';
+import { EventAgenda } from '../agenda/EventAgenda';
+import { openAgendaSource } from '../agenda/openSource';
 import { DeleteEventButton } from './DeleteEventButton';
 import { EventForm } from './EventForm';
 import { PaneSlide } from './PaneSlide';
@@ -163,6 +165,16 @@ function DetailsPanel({ event }: { event: CalendarEvent }) {
             />
           </Field>
         </div>
+      )}
+      {!event.allDay && event.eventType !== 'outOfOffice' && event.source !== 'notion' && (
+        <Field label="Agenda">
+          <EventAgenda
+            key={event.id}
+            event={event}
+            canShare={editable}
+            onOpenSource={openAgendaSource}
+          />
+        </Field>
       )}
       {event.url && (
         <a

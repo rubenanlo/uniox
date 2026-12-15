@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseTime } from '../src/components/reading/InvitePanel';
+import { parseTime } from '../src/lib/parseTime';
 
 const day = new Date(2026, 11, 16).getTime();
 const at = (h: number, m = 0) => new Date(2026, 11, 16, h, m).getTime();

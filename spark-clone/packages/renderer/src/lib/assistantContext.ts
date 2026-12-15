@@ -3,6 +3,7 @@ import type { MessageMeta } from '@app/shared';
 import { useAssistant } from '../state/assistant';
 import { useKanban } from '../state/kanban';
 import { useAiCards } from '../state/aiCards';
+import { useAgendas } from '../state/agendas';
 import { useBrief } from '../state/brief';
 import { useUi } from '../state/store';
 import { api } from './api';
@@ -17,6 +18,7 @@ export type AssistantAction =
   | 'summarize-tasks'
   | 'today-events'
   | 'morning-brief'
+  | 'agenda-prep'
   | 'card-reply'
   | 'card-tasks'
   | 'card-meetings'
@@ -156,6 +158,15 @@ export async function runAssistantAction(
       const ui = useUi.getState();
       if (ui.view !== 'home') ui.setView('home');
       if (ui.kanbanOpen) ui.setKanbanOpen(false);
+      void useBrief.getState().show();
+      return;
+    }
+    case 'agenda-prep': {
+      // "Prep an agenda for…" lives in the brief's Agendas section.
+      const ui = useUi.getState();
+      if (ui.view !== 'home') ui.setView('home');
+      if (ui.kanbanOpen) ui.setKanbanOpen(false);
+      useAgendas.getState().askSearch();
       void useBrief.getState().show();
       return;
     }

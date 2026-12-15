@@ -146,9 +146,10 @@ const clean = (v: string) =>
  * thread waiting on them, a nudge on their own unanswered ask (the model may
  * call either one "reply"), prep on an event.
  */
-export function itemAction(action: string, c: Candidate): BriefAction {
-  if (c.ref.type === 'event') return action === 'prep' ? 'prep' : 'open';
-  if (action !== 'reply' && action !== 'nudge') return 'open';
+export function itemAction(_action: string, c: Candidate): BriefAction {
+  // Every item that needs attention gets a button: the model often called a
+  // plain ask "open", which left the item with nothing to press.
+  if (c.ref.type === 'event') return 'prep';
   return c.kind === 'sent' ? 'nudge' : 'reply';
 }
 
@@ -226,12 +227,18 @@ export function draftAsk(kind: DraftKind, item: Pick<BriefItem, 'title' | 'text'
 const AGENDA_HEAD = 'Agenda';
 const AGENDA_RE = /(?:<p>|\n)?(?:<b>)?Agenda(?:<\/b>)?(?:<br>|\n)(?:\d\. [^\n<]*(?:<br>|\n)?)+(?:<\/p>)?\s*$/;
 
+/** The invite's description with an agenda added by withAgenda taken out. */
+export function withoutAgenda(description: string | undefined): string {
+  return (description ?? '').replace(AGENDA_RE, '').trimEnd();
+}
+
 /**
  * The invite's description with the agenda added at the end, replacing one
  * added before. HTML descriptions (what Google keeps) get HTML; plain ones text.
  */
 export function withAgenda(description: string | undefined, agenda: string[]): string {
-  const desc = (description ?? '').replace(AGENDA_RE, '').trimEnd();
+  const desc = withoutAgenda(description);
+  if (!agenda.length) return desc;
   const html = /<[a-z][^>]*>/i.test(desc);
   const lines = agenda.map((a, i) => `${i + 1}. ${a}`);
   if (html) return `${desc}<p><b>${AGENDA_HEAD}</b><br>${lines.join('<br>')}</p>`;

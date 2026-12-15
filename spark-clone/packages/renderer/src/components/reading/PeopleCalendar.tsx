@@ -13,6 +13,10 @@ import { api } from '../../lib/api';
 import { eventColor, softFill } from '../../lib/agenda';
 import { layoutColumns } from '../../lib/eventLayout';
 import { inviteDescriptionHtml, nextFreeFor } from '../../lib/inviteDraft';
+import { agendaKey, agendaLines } from '../../lib/agendas/agenda';
+import type { AgendaMeeting } from '../../lib/agendas/draft';
+import { withAgenda } from '../../lib/brief/compose';
+import { useAgendas } from '../../state/agendas';
 import { closeInvitePopover, InvitePanel, inviteCalendars, type InviteForm } from './InvitePanel';
 import { cn, hueOf, initials } from '../../lib/utils';
 import { extendGrid, type AvailabilityGrid } from '../../state/availability';
@@ -105,7 +109,16 @@ function clashLine(issues: string[]): string {
 }
 
 function blankForm(title: string, ai: boolean): InviteForm {
-  return { title, description: '', writing: ai, ai, meet: ai, links: [], calendarId: '' };
+  return {
+    title,
+    description: '',
+    writing: ai,
+    ai,
+    meet: ai,
+    links: [],
+    calendarId: '',
+    agenda: null,
+  };
 }
 
 /** Consecutive rows with the same truthy key, as [from, to) runs. */
@@ -568,6 +581,18 @@ export function PeopleCalendar({
   // The invite: one time, the ticked people as guests, a warning when someone can't make it.
   const pick = inviting ? (picks[0] ?? null) : null;
   const guests = selected;
+  const meetingTitle = form?.title.trim() || invite?.title || '';
+  const agendaMeeting: AgendaMeeting | null =
+    form && pick && meetingTitle
+      ? {
+          eventId: '',
+          title: meetingTitle,
+          startMs: pick.startMs,
+          endMs: pick.endMs,
+          guests: guests.map((p) => ({ email: p.email, name: p.name })),
+          description: form.description,
+        }
+      : null;
   const clash = pick ? cellStatus(pick, ctx) : null;
   const next = pick && clash && !clash.ok ? nextFreeFor(pick, grid.days, ctx, now) : null;
   const busyAtPick = (email: string) =>
@@ -674,12 +699,17 @@ export function PeopleCalendar({
       return;
     }
     setSending(true);
+    const title = form.title.trim() || invite?.title || 'New event';
+    const points = (form.agenda?.points ?? []).filter((p) => p.text.trim());
+    const agenda = form.agenda && points.length ? { ...form.agenda, points } : null;
+    const description = inviteDescriptionHtml(form.description, form.links);
     const res = await api
       .command('calendar:event:save', {
         event: {
           calendarId: form.calendarId,
-          title: form.title.trim() || invite?.title || 'New event',
-          description: inviteDescriptionHtml(form.description, form.links),
+          title,
+          // The agenda stays in Uniox unless "Share with guests" is on.
+          description: agenda?.shared ? withAgenda(description, agendaLines(points)) : description,
           startMs: pick.startMs,
           endMs: pick.endMs,
           allDay: false,
@@ -695,6 +725,19 @@ export function PeopleCalendar({
     if (!res.ok) {
       toast.error(res.error || 'Couldn’t send the invite.');
       return;
+    }
+    if (agenda) {
+      void useAgendas.getState().save({
+        eventId: res.id || agendaKey({ title, startMs: pick.startMs }),
+        title,
+        startMs: pick.startMs,
+        endMs: pick.endMs,
+        points: agenda.points,
+        madeAt: agenda.madeAt,
+        readUntil: agenda.readUntil,
+        shared: agenda.shared,
+        asks: agenda.asks,
+      });
     }
     toast.success(
       guests.length ? `Invite sent to ${guests.map(firstName).join(', ')}` : 'Event added',
@@ -1204,6 +1247,7 @@ export function PeopleCalendar({
               onShowMonth={showMonth}
               choices={choices}
               onClose={startInvite ? onClose : closeInvite}
+              meeting={agendaMeeting}
             />
           )}
         </div>
