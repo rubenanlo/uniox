@@ -99,7 +99,7 @@ export async function makeEventPrep(ref: {
   };
 }
 
-/** Put the agenda on the event itself. Returns an error to show, or null. */
+/** Put the agenda on the event itself (an empty list takes it back out). Returns an error to show, or null. */
 export async function addAgendaToEvent(
   ref: { eventId: string; startMs: number; endMs: number },
   agenda: string[],

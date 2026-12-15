@@ -9,6 +9,7 @@ import { TERRAIN_H, TERRAIN_W, type DayShape, type Motif } from '../../lib/brief
 import { CARD_SPRING, prefersReducedMotion } from './cardMotion';
 import { api } from '../../lib/api';
 import { DraftFold, PrepFold } from './BriefFold';
+import { BriefAgendas } from '../agenda/BriefAgendas';
 
 /* ───────────── Motion ───────────── */
 
@@ -316,24 +317,22 @@ function BriefBody({ brief }: { brief: Brief }) {
         </div>
       </div>
       <div className="mb-bot">
-        {empty ? (
+        {empty && (
           <p className="mb-calm" data-mb-part>
             Nothing needs you this morning.
           </p>
-        ) : (
+        )}
+        {brief.needs.length > 0 && (
           <>
-            {brief.needs.length > 0 && (
-              <>
-                <h2 data-mb-part>Needs attention</h2>
-                <Items items={brief.needs} buttons />
-              </>
-            )}
-            {brief.resolved.length > 0 && (
-              <>
-                <h2 data-mb-part>Resolved</h2>
-                <Items items={brief.resolved} />
-              </>
-            )}
+            <h2 data-mb-part>Needs attention</h2>
+            <Items items={brief.needs} buttons />
+          </>
+        )}
+        <BriefAgendas madeAt={brief.madeAt} />
+        {brief.resolved.length > 0 && (
+          <>
+            <h2 data-mb-part>Resolved</h2>
+            <Items items={brief.resolved} />
           </>
         )}
       </div>

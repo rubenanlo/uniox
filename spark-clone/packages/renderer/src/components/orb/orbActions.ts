@@ -2,6 +2,7 @@ import {
   Briefcase,
   CalendarClock,
   CalendarDays,
+  ClipboardList,
   Coffee,
   Fingerprint,
   Inbox,
@@ -31,10 +32,17 @@ export interface OrbAction {
 
 /** The morning brief opens from anywhere but the composer. */
 const BRIEF: OrbAction = { label: 'Morning brief', icon: Sunrise, action: 'morning-brief' };
+/** Opens the brief on its "Prep an agenda for…" search. */
+const AGENDA: OrbAction = {
+  label: 'Prep an agenda for…',
+  icon: ClipboardList,
+  action: 'agenda-prep',
+};
 
 /** Home: chat summaries plus the on-demand AI cards (each makes one card). */
 const HOME_ACTIONS: OrbAction[] = [
   BRIEF,
+  AGENDA,
   { label: 'Summarize new emails', icon: Inbox, action: 'summarize-emails' },
   { label: 'What needs a reply', icon: Reply, action: 'card-reply' },
   { label: 'What’s on my plate', icon: KanbanSquare, action: 'card-tasks' },
@@ -50,6 +58,7 @@ const MAIL_ACTIONS: OrbAction[] = [
     run: () => ACTIONS.find((a) => a.id === 'compose')?.perform(null),
   },
   BRIEF,
+  AGENDA,
 ];
 
 const COMPOSER_ACTIONS: OrbAction[] = [
@@ -66,6 +75,7 @@ const READING_ACTIONS: OrbAction[] = [
   { label: 'Make a summary', icon: ScrollText, action: 'summarize-thread' },
   { label: 'Create a reply', icon: Reply, action: 'reply-thread' },
   BRIEF,
+  AGENDA,
 ];
 
 /**

@@ -33,7 +33,7 @@ export async function loadBriefSettings(): Promise<BriefSettings> {
   return { ...DEFAULT_BRIEF_SETTINGS, ...(v ?? {}) };
 }
 
-async function eventsBetween(from: number, to: number): Promise<CalendarEvent[]> {
+export async function eventsBetween(from: number, to: number): Promise<CalendarEvent[]> {
   const [raw, cals] = await Promise.all([
     api.query('calendar:events', { startMs: from, endMs: to }),
     api.query('calendar:list', undefined).catch(() => []),

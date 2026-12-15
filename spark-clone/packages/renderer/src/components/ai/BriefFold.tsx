@@ -125,7 +125,7 @@ function writeIn(root: HTMLElement, done: () => void) {
  * The glass box under an item. Mounting it plays the unfold; `closing` plays
  * the fold, then `onClosed` puts the item's button back.
  */
-function FoldBox({
+export function FoldBox({
   label,
   meta,
   children,
@@ -172,7 +172,7 @@ function FoldBox({
   );
 }
 
-function Skeleton({ rows = 3 }: { rows?: number }) {
+export function Skeleton({ rows = 3 }: { rows?: number }) {
   return (
     <div className="mb-fold-body" aria-busy="true">
       {Array.from({ length: rows }, (_, i) => (

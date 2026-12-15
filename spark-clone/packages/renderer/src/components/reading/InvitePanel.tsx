@@ -4,6 +4,9 @@ import type { Account, Calendar } from '@app/shared';
 import { normalizeLink } from '../../lib/inviteDraft';
 import { addMonths, monthGrid, monthLabel, startOfMonth } from '../../lib/calendarMonth';
 import { cn } from '../../lib/utils';
+import { parseTime } from '../../lib/parseTime';
+import type { AgendaMeeting } from '../../lib/agendas/draft';
+import { AgendaEditor, type AgendaValue } from '../agenda/AgendaEditor';
 
 /** What the invite panel edits; Find a time keeps it so the footer can send it. */
 export interface InviteForm {
@@ -16,6 +19,8 @@ export interface InviteForm {
   meet: boolean;
   links: string[];
   calendarId: string;
+  /** The private agenda drafted or written here; saved under the event when it's sent. */
+  agenda: AgendaValue | null;
 }
 
 /** The Google calendars an invite can go out from: each Google account's main calendar. */
@@ -35,25 +40,7 @@ const TIME = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-di
 const STEP_MS = 15 * 60_000;
 const DAY_MS = 86_400_000;
 
-/**
- * A typed time on `day`: "2pm", "2:30 pm", "14:30", "1430", "9". A bare hour
- * from 1 to 6 means the afternoon (nobody meets at 3 AM). Null when unreadable.
- */
-export function parseTime(text: string, day: number): number | null {
-  const t = text.trim().toLowerCase().replace(/\s+/g, '').replace(/\./g, '');
-  const m = /^(\d{1,2})(?::?(\d{2}))?(a|am|p|pm)?$/.exec(t);
-  if (!m) return null;
-  let h = Number(m[1]);
-  const min = m[2] ? Number(m[2]) : 0;
-  if (min > 59 || h > 23) return null;
-  const ap = m[3]?.[0];
-  if (ap) {
-    if (h < 1 || h > 12) return null;
-    h = (h % 12) + (ap === 'p' ? 12 : 0);
-  } else if (h >= 1 && h <= 6) h += 12;
-  const d = new Date(day);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, min).getTime();
-}
+export { parseTime };
 
 const midnight = (ms: number) => {
   const d = new Date(ms);
@@ -330,6 +317,7 @@ export function InvitePanel({
   onShowMonth,
   choices,
   onClose,
+  meeting,
 }: {
   form: InviteForm;
   setForm: (f: (prev: InviteForm) => InviteForm) => void;
@@ -342,6 +330,8 @@ export function InvitePanel({
   onShowMonth?: (monthStart: number) => void;
   choices: { id: string; label: string }[];
   onClose: () => void;
+  /** Title, guests and time for ✨ Draft agenda; null until there is a title and a time. */
+  meeting?: AgendaMeeting | null;
 }) {
   const [link, setLink] = useState('');
   const [linkError, setLinkError] = useState(false);
@@ -466,6 +456,15 @@ export function InvitePanel({
           disabled={form.writing}
           placeholder={form.writing ? 'Writing a description from the email…' : 'What the meeting is for'}
           className={cn(field, 'resize-none leading-relaxed disabled:opacity-60')}
+        />
+      </div>
+
+      <div>
+        <p className={label}>Agenda</p>
+        <AgendaEditor
+          meeting={meeting ?? null}
+          value={form.agenda}
+          onChange={(fn) => setForm((f) => ({ ...f, agenda: fn(f.agenda) }))}
         />
       </div>
 

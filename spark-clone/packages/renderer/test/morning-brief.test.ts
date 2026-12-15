@@ -158,9 +158,9 @@ describe('checkBrief', () => {
     expect(b.needs.map((n) => n.title)).toEqual(['Reply to Alyson', 'Agenda']);
     expect(b.needs[0]!.action).toBe('reply');
     expect(b.needs[0]!.source).toBe('in email last night');
-    // A source not in the sentence is dropped; "reply" makes no sense on an event.
+    // A source not in the sentence is dropped; an event always gets prep.
     expect(b.needs[1]!.source).toBe('');
-    expect(b.needs[1]!.action).toBe('open');
+    expect(b.needs[1]!.action).toBe('prep');
     expect(b.resolved).toEqual([]);
   });
 
@@ -208,13 +208,14 @@ describe('brief buttons', () => {
     expect(itemAction('nudge', thread('sent'))).toBe('nudge');
     expect(itemAction('nudge', thread('reply'))).toBe('reply');
     expect(itemAction('reply', thread('reply'))).toBe('reply');
-    expect(itemAction('open', thread('sent'))).toBe('open');
+    expect(itemAction('open', thread('sent'))).toBe('nudge');
+    expect(itemAction('open', thread('reply'))).toBe('reply');
   });
 
-  it('keeps prep on events only', () => {
+  it('gives events prep and threads a reply, whatever the model said', () => {
     expect(itemAction('prep', event)).toBe('prep');
-    expect(itemAction('reply', event)).toBe('open');
-    expect(itemAction('prep', thread('reply'))).toBe('open');
+    expect(itemAction('open', event)).toBe('prep');
+    expect(itemAction('prep', thread('reply'))).toBe('reply');
   });
 
   it('asks for a nudge or a reply grounded in the brief', () => {
