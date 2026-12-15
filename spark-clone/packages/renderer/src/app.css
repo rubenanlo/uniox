@@ -1558,8 +1558,8 @@ html[data-island='frosted'] .qr-bubble-in:has(> .qr-fold) {
 
 /* Morning brief (components/ai/MorningBrief.tsx): a frosted sheet over Home
    carrying the /morning page — Fraunces headline, one drawn line for the day,
-   three acts, then Needs attention and Resolved. Clay is kept for buttons and
-   the one drawing accent. */
+   three acts, then Needs attention and Resolved. The accent colour is kept for
+   buttons and the one drawing accent. */
 @font-face {
   font-family: 'Fraunces';
   font-weight: 600;
@@ -1571,7 +1571,8 @@ html[data-island='frosted'] .qr-bubble-in:has(> .qr-fold) {
   --mb-soft: rgb(23 20 42 / 0.66);
   --mb-grey: rgb(23 20 42 / 0.32);
   --mb-rule: rgb(23 20 42 / 0.09);
-  --mb-clay: #c6613f;
+  /* Buttons and the one drawing accent follow the user's accent colour. */
+  --mb-clay: var(--color-accent);
   color: var(--mb-ink);
 }
 .dark .mb-sheet {
@@ -1579,7 +1580,6 @@ html[data-island='frosted'] .qr-bubble-in:has(> .qr-fold) {
   --mb-soft: rgb(255 255 255 / 0.72);
   --mb-grey: rgb(255 255 255 / 0.36);
   --mb-rule: rgb(255 255 255 / 0.12);
-  --mb-clay: #e0805a;
 }
 .mb-tools {
   display: flex;
@@ -1629,6 +1629,11 @@ html[data-island='frosted'] .qr-bubble-in:has(> .qr-fold) {
 }
 .mb-dot {
   fill: var(--mb-ink);
+}
+/* Dots and motifs scale and turn about their own centre. */
+.mb-pivot {
+  transform-box: fill-box;
+  transform-origin: center;
 }
 .mb-grey {
   fill: var(--mb-grey);
@@ -1712,7 +1717,7 @@ html[data-island='frosted'] .qr-bubble-in:has(> .qr-fold) {
 .mb-btn {
   margin-top: 9px;
   background: var(--mb-clay);
-  color: #fcfcfb;
+  color: #fff;
   border-radius: 8px;
   padding: 7px 14px;
   font-size: 12.5px;

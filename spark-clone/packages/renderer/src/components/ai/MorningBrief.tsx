@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CalendarEvent } from '@app/shared';
 import { useBrief } from '../../state/brief';
 import { useUi } from '../../state/store';
@@ -8,7 +8,98 @@ import { runAssistantAction } from '../../lib/assistantContext';
 import type { Brief, BriefItem, BriefRef } from '../../lib/brief/compose';
 import { TERRAIN_H, TERRAIN_W, type DayShape, type Motif } from '../../lib/brief/shape';
 import { clock } from '../../lib/aiCards/util';
+import { CARD_SPRING, prefersReducedMotion } from './cardMotion';
 import { api } from '../../lib/api';
+
+/* ───────────── Motion ───────────── */
+
+const OPEN_CLIP = 'inset(0px 0px 0px 0px round 26px)';
+const SHUT_CLIP = 'inset(0px 0px 100% 0px round 26px)';
+
+/** The sheet unfolds top to bottom on the Home cards' spring, with one light sweep. */
+function unfoldSheet(el: HTMLElement) {
+  if (prefersReducedMotion()) return;
+  el.animate(
+    [
+      { clipPath: SHUT_CLIP, transform: 'translateY(-14px) scale(.985)', opacity: 0.3 },
+      { clipPath: OPEN_CLIP, transform: 'none', opacity: 1 },
+    ],
+    { duration: 620, easing: CARD_SPRING, fill: 'backwards' },
+  );
+  el.querySelector<HTMLElement>('[data-mb-sheen]')?.animate(
+    [
+      { transform: 'translateX(-140%) skewX(-18deg)' },
+      { transform: 'translateX(420%) skewX(-18deg)' },
+    ],
+    { duration: 1100, delay: 320, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'backwards' },
+  );
+}
+
+/** Folds back up; resolves when it is out of sight. */
+function foldSheet(el: HTMLElement): Promise<unknown> {
+  if (prefersReducedMotion()) return Promise.resolve();
+  return el.animate(
+    [
+      { clipPath: OPEN_CLIP, transform: 'none', opacity: 1 },
+      { clipPath: SHUT_CLIP, transform: 'translateY(-10px)', opacity: 0.2 },
+    ],
+    { duration: 320, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' },
+  ).finished;
+}
+
+/**
+ * The brief arrives: the headline rises, the day's line draws itself from
+ * morning to evening, each meeting dot lands as the pen passes it, the motifs
+ * fade in, then the acts and list items cascade.
+ */
+function revealBrief(root: HTMLElement) {
+  if (prefersReducedMotion()) return;
+  const rise = (el: Element, delay: number, dur = 460) =>
+    el.animate(
+      [
+        { opacity: 0, transform: 'translateY(10px)', filter: 'blur(3px)' },
+        { opacity: 1, transform: 'none', filter: 'blur(0)' },
+      ],
+      { duration: dur, delay, easing: CARD_SPRING, fill: 'backwards' },
+    );
+  root.querySelectorAll('[data-mb-head]').forEach((el, i) => rise(el, 60 + i * 70, 560));
+
+  const DRAW = 1100;
+  const t0 = 260;
+  const line = root.querySelector<SVGPathElement>('[data-mb-line]');
+  if (line) {
+    const len = line.getTotalLength();
+    line.style.strokeDasharray = `${len}`;
+    line.animate([{ strokeDashoffset: len }, { strokeDashoffset: 0 }], {
+      duration: DRAW,
+      delay: t0,
+      easing: 'cubic-bezier(.45,.05,.3,1)',
+      fill: 'backwards',
+    });
+  }
+  root.querySelectorAll<SVGCircleElement>('[data-mb-dot]').forEach((dot) => {
+    const x = Number(dot.getAttribute('cx')) / TERRAIN_W;
+    dot.animate(
+      [
+        { transform: 'scale(0)', opacity: 0 },
+        { transform: 'scale(1)', opacity: 1 },
+      ],
+      { duration: 420, delay: t0 + x * DRAW * 0.92, easing: CARD_SPRING, fill: 'backwards' },
+    );
+  });
+  root.querySelectorAll('[data-mb-motif]').forEach((m, i) =>
+    m.animate(
+      [
+        { opacity: 0, transform: 'translateY(6px) rotate(-12deg)' },
+        { opacity: 1, transform: 'none' },
+      ],
+      { duration: 700, delay: t0 + 500 + i * 160, easing: CARD_SPRING, fill: 'backwards' },
+    ),
+  );
+  root
+    .querySelectorAll('[data-mb-part]')
+    .forEach((el, i) => rise(el, t0 + DRAW - 200 + Math.min(i, 10) * 60));
+}
 
 /* ───────────── Actions ───────────── */
 
@@ -111,13 +202,41 @@ function Terrain({ shape }: { shape: DayShape }) {
       role="img"
       aria-label={`The day drawn as a line: a ${shape.kind} day`}
     >
-      {shape.motifs.map((m, i) => (m ? <MotifMark key={i} motif={m} x={ACT_X[i]!} /> : null))}
-      <path className="mb-ink" d={shape.path} fill="none" strokeWidth={1.6} strokeLinecap="round" />
+      {shape.motifs.map((m, i) =>
+        m ? (
+          <g key={i} data-mb-motif className="mb-pivot">
+            <MotifMark motif={m} x={ACT_X[i]!} />
+          </g>
+        ) : null,
+      )}
+      <path
+        data-mb-line
+        className="mb-ink"
+        d={shape.path}
+        fill="none"
+        strokeWidth={1.6}
+        strokeLinecap="round"
+      />
       {shape.dots.map((d, i) =>
         d.hollow ? (
-          <circle key={i} cx={d.x} cy={d.y} r={d.r} className="mb-hollow" strokeWidth={1.6} />
+          <circle
+            key={i}
+            data-mb-dot
+            cx={d.x}
+            cy={d.y}
+            r={d.r}
+            className="mb-hollow mb-pivot"
+            strokeWidth={1.6}
+          />
         ) : (
-          <circle key={i} cx={d.x} cy={d.y} r={d.r} className={d.grey ? 'mb-grey' : 'mb-dot'} />
+          <circle
+            key={i}
+            data-mb-dot
+            cx={d.x}
+            cy={d.y}
+            r={d.r}
+            className={`${d.grey ? 'mb-grey' : 'mb-dot'} mb-pivot`}
+          />
         ),
       )}
     </svg>
@@ -144,7 +263,7 @@ function Items({ items, buttons }: { items: BriefItem[]; buttons?: boolean }) {
   return (
     <ol className="mb-list">
       {items.map((it, i) => (
-        <li key={i}>
+        <li key={i} data-mb-part>
           <span className="mb-num">{i + 1}</span>
           <div>
             <button className="mb-title" onClick={() => openRef(it.ref)}>
@@ -170,15 +289,24 @@ function Items({ items, buttons }: { items: BriefItem[]; buttons?: boolean }) {
 
 function BriefBody({ brief }: { brief: Brief }) {
   const empty = !brief.needs.length && !brief.resolved.length;
+  const root = useRef<HTMLDivElement>(null);
+  // Each new brief (first open or a refresh) plays the reveal once.
+  useLayoutEffect(() => {
+    if (root.current) revealBrief(root.current);
+  }, [brief.madeAt]);
   return (
-    <>
+    <div ref={root}>
       <div className="mb-top">
-        <p className="mb-date">{brief.dateLine}</p>
-        <h1 className="mb-head">{brief.headline}</h1>
+        <p className="mb-date" data-mb-head>
+          {brief.dateLine}
+        </p>
+        <h1 className="mb-head" data-mb-head>
+          {brief.headline}
+        </h1>
         <Terrain shape={brief.shape} />
         <div className="mb-acts">
           {brief.acts.map((a, i) => (
-            <div key={i}>
+            <div key={i} data-mb-part>
               <b>{a.range}</b>
               {a.text}
             </div>
@@ -187,25 +315,27 @@ function BriefBody({ brief }: { brief: Brief }) {
       </div>
       <div className="mb-bot">
         {empty ? (
-          <p className="mb-calm">Nothing needs you this morning.</p>
+          <p className="mb-calm" data-mb-part>
+            Nothing needs you this morning.
+          </p>
         ) : (
           <>
             {brief.needs.length > 0 && (
               <>
-                <h2>Needs attention</h2>
+                <h2 data-mb-part>Needs attention</h2>
                 <Items items={brief.needs} buttons />
               </>
             )}
             {brief.resolved.length > 0 && (
               <>
-                <h2>Resolved</h2>
+                <h2 data-mb-part>Resolved</h2>
                 <Items items={brief.resolved} />
               </>
             )}
           </>
         )}
       </div>
-    </>
+    </div>
   );
 }
 
@@ -232,8 +362,23 @@ function Loading() {
 
 /** The morning brief: a frosted sheet over Home, scrolling without a scrollbar. */
 export function MorningBrief() {
-  const { brief, open, running, error, refresh, close } = useBrief();
+  const { brief, open, running, error, refresh } = useBrief();
   const sheet = useRef<HTMLDivElement>(null);
+  const [folding, setFolding] = useState(false);
+  const close = useCallback(() => {
+    const el = sheet.current;
+    if (!el || folding) return;
+    setFolding(true);
+    void foldSheet(el)
+      .catch(() => {})
+      .finally(() => {
+        useBrief.getState().close();
+        setFolding(false);
+      });
+  }, [folding]);
+  useLayoutEffect(() => {
+    if (open && sheet.current) unfoldSheet(sheet.current);
+  }, [open]);
   // Leaving Home puts the brief away; ⌘J brings it back.
   useEffect(() => () => useBrief.getState().close(), []);
 
@@ -264,8 +409,11 @@ export function MorningBrief() {
       ref={sheet}
       tabIndex={-1}
       aria-label="Morning brief"
-      className="ai-glass qr-enter mb-sheet absolute inset-x-4 top-4 bottom-4 z-30 mx-auto flex max-w-[900px] flex-col overflow-hidden rounded-[26px] outline-none"
+      className="ai-glass mb-sheet absolute inset-x-4 top-4 bottom-4 z-30 mx-auto flex max-w-[900px] flex-col overflow-hidden rounded-[26px] outline-none"
     >
+      <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-[26px]">
+        <div data-mb-sheen className="ai-sheen absolute inset-y-0 left-0 w-1/4 opacity-80" />
+      </div>
       <div className="mb-tools">
         <span>
           {running ? 'Morning brief · making it…' : `Morning brief${made ? ` · made ${made}` : ''}`}
