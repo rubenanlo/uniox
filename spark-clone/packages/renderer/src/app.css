@@ -1574,6 +1574,8 @@ html[data-island='frosted'] .qr-bubble-in:has(> .qr-fold) {
   /* Buttons and the one drawing accent follow the user's accent colour. */
   --mb-clay: var(--color-accent);
   color: var(--mb-ink);
+  /* A card coming up from below: no edge along the bottom. */
+  border-bottom-width: 0;
 }
 .dark .mb-sheet {
   --mb-ink: #f4f3f8;
