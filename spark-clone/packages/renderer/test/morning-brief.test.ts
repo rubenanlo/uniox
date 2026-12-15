@@ -8,7 +8,14 @@ import {
   zonedDayStart,
   type BriefEvent,
 } from '../src/lib/brief/shape';
-import { briefPrompt, checkBrief, type Candidate } from '../src/lib/brief/compose';
+import {
+  briefPrompt,
+  checkBrief,
+  draftAsk,
+  itemAction,
+  withAgenda,
+  type Candidate,
+} from '../src/lib/brief/compose';
 
 const TZ = 'Europe/Paris';
 // Tuesday 15 Dec 2026, 09:41 in Paris (UTC+1).
@@ -179,5 +186,54 @@ describe('checkBrief', () => {
     expect(p).toContain('OPEN');
     expect(p).toContain('=== [r0]');
     expect(p).toContain('9:41 AM');
+  });
+});
+
+describe('brief buttons', () => {
+  const thread = (kind: Candidate['kind']): Candidate => ({
+    id: 'x',
+    kind,
+    context: '',
+    ref: { type: 'thread', threadId: 't', accountId: 'a' },
+  });
+  const event: Candidate = {
+    id: 'e',
+    kind: 'prep',
+    context: '',
+    ref: { type: 'event', eventId: 'e', startMs: 0, endMs: 1, title: 'Sync' },
+  };
+
+  it('turns a reply on my own unanswered ask into a nudge', () => {
+    expect(itemAction('reply', thread('sent'))).toBe('nudge');
+    expect(itemAction('nudge', thread('sent'))).toBe('nudge');
+    expect(itemAction('nudge', thread('reply'))).toBe('reply');
+    expect(itemAction('reply', thread('reply'))).toBe('reply');
+    expect(itemAction('open', thread('sent'))).toBe('open');
+  });
+
+  it('keeps prep on events only', () => {
+    expect(itemAction('prep', event)).toBe('prep');
+    expect(itemAction('reply', event)).toBe('open');
+    expect(itemAction('prep', thread('reply'))).toBe('open');
+  });
+
+  it('asks for a nudge or a reply grounded in the brief', () => {
+    const item = { title: 'Limits note', text: 'Nobody replied on Monday.' };
+    expect(draftAsk('nudge', item)).toMatch(/follow-up to my own last message/);
+    expect(draftAsk('reply', item)).toMatch(/reply to the latest message/);
+    expect(draftAsk('reply', item)).toContain('Limits note: Nobody replied on Monday.');
+  });
+
+  it('adds the agenda to a plain description, replacing one added before', () => {
+    const once = withAgenda('Weekly sync.', ['Limits', 'Owners']);
+    expect(once).toBe('Weekly sync.\n\nAgenda\n1. Limits\n2. Owners');
+    expect(withAgenda(once, ['Only this'])).toBe('Weekly sync.\n\nAgenda\n1. Only this');
+    expect(withAgenda(undefined, ['A'])).toBe('Agenda\n1. A');
+  });
+
+  it('adds the agenda as HTML to an HTML description', () => {
+    const once = withAgenda('<p>Join on Meet</p>', ['Limits', 'Owners']);
+    expect(once).toBe('<p>Join on Meet</p><p><b>Agenda</b><br>1. Limits<br>2. Owners</p>');
+    expect(withAgenda(once, ['Next'])).toBe('<p>Join on Meet</p><p><b>Agenda</b><br>1. Next</p>');
   });
 });

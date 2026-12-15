@@ -7,7 +7,7 @@ import {
   makeReplyCard,
   makeTasksCard,
 } from '../lib/aiCards/generators';
-import type { AiCardData, AiCardKind, SavedCards, SavedCardsDay } from '../lib/aiCards/types';
+import type { AiCardData, AiCardKind, MeetingPrep, SavedCards, SavedCardsDay } from '../lib/aiCards/types';
 import { dayKey } from '../lib/aiCards/util';
 
 const SETTING = 'aiCards';
@@ -26,7 +26,11 @@ const BUSY: Record<AiCardKind, string> = {
   news: 'Making today’s news digest…',
 };
 
-export type AiPanel = { kind: 'meetings'; eventId: string } | { kind: 'news' } | null;
+export type AiPanel =
+  /** `prep` carries a prep made elsewhere (the morning brief), for a meeting not on today's card. */
+  | { kind: 'meetings'; eventId: string; prep?: { data: MeetingPrep; madeAt: number } }
+  | { kind: 'news' }
+  | null;
 
 interface AiCardsState {
   day: string;
