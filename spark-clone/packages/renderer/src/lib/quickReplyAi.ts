@@ -56,24 +56,49 @@ export function messageVisibleText(body: MessageBodyPayload | undefined, fallbac
   return stripLinks(messageLinkedText(body, fallback));
 }
 
-/** The thread as the assistant reads it: the last few messages, oldest first. */
+/** How many messages of a thread the assistant reads. */
+const CONTEXT_MESSAGES = 5;
+
+/**
+ * The thread as the assistant reads it, oldest first: the opening message
+ * (where an ask such as "suggest a time" usually sits) and the last few.
+ * Replies hide their quoted history, so without the opener a long thread's
+ * ask would be lost. "Me" is named, so "@Ruben" reads as the user.
+ */
 export function threadContext(
   messages: MessageMeta[],
   bodies: Record<string, MessageBodyPayload>,
   ownEmails: Set<string>,
 ): string {
-  const recent = messages.slice(-5);
+  const recent =
+    messages.length > CONTEXT_MESSAGES
+      ? [messages[0]!, ...messages.slice(-(CONTEXT_MESSAGES - 1))]
+      : messages;
+  const skipped = messages.length - recent.length;
+  const isMine = (email: string | undefined) => !!email && ownEmails.has(email.toLowerCase());
   const parts = recent.map((m) => {
-    const mine = !!m.from && ownEmails.has(m.from.email.toLowerCase());
-    const who = mine ? 'Me' : m.from?.name || m.from?.email || 'Unknown';
-    const to = m.to.map((a) => a.name || a.email).join(', ');
-    return `From: ${who}${to ? `\nTo: ${to}` : ''}\nDate: ${new Date(m.date).toISOString()}\n\n${messageVisibleText(
+    const who = isMine(m.from?.email) ? 'Me' : m.from?.name || m.from?.email || 'Unknown';
+    const to = m.to.map((a) => (isMine(a.email) ? 'Me' : a.name || a.email)).join(', ');
+    const cc = m.cc.map((a) => (isMine(a.email) ? 'Me' : a.name || a.email)).join(', ');
+    return `From: ${who}${to ? `\nTo: ${to}` : ''}${cc ? `\nCc: ${cc}` : ''}\nDate: ${new Date(m.date).toISOString()}\n\n${messageVisibleText(
       bodies[m.id],
       m.snippet,
     ).slice(0, 4000)}`;
   });
+  if (skipped > 0) parts.splice(1, 0, `(${skipped} message${skipped > 1 ? 's' : ''} in between left out)`);
   const subject = messages[messages.length - 1]?.subject || '(no subject)';
-  return `An email thread, subject "${subject}". "Me" is the user.\n\n${parts.join('\n\n---\n\n')}`;
+  const me = myName(messages, ownEmails);
+  return `An email thread, subject "${subject}". "Me" is the user${me ? ` (${me}); a mention of ${me.split(/\s+/)[0]} is me` : ''}.\n\n${parts.join('\n\n---\n\n')}`;
+}
+
+/** The user's own name as the thread shows it (their From or a To/Cc entry), else null. */
+export function myName(messages: MessageMeta[], ownEmails: Set<string>): string | null {
+  for (const m of [...messages].reverse()) {
+    for (const a of [m.from, ...m.to, ...m.cc]) {
+      if (a?.name?.trim() && ownEmails.has(a.email.toLowerCase())) return a.name.trim();
+    }
+  }
+  return null;
 }
 
 /** The opening summary, up to three reply ideas, and a forward when one is asked for. */
@@ -90,12 +115,18 @@ export async function replyIdeas(context: string): Promise<ReplyIdeas> {
         'For a calendar invitation, leave out accept, decline and maybe (those are answered on the ' +
         'invite itself, not by email); suggest only replies with something to say, else []. ' +
         'forwardTo: when the email asks me to forward or send something to a specific person whose ' +
-        'address appears in the thread, that person; else null. meetingMinutes: when the email asks ' +
-        'me for my availability, to agree on a time to meet or talk, or proposes talking or meeting ' +
-        '("let\'s talk about it on Friday"), the meeting length it asks for (30 when unstated); else null. ' +
-        'meetingDays: the days the email proposes or names for that meeting or talk, as YYYY-MM-DD, worked ' +
-        'out from the Date the latest message was sent ("Friday" is the first Friday after that date; ' +
-        '"next week" is that week\'s Monday to Friday; "tomorrow" the day after it was sent). Leave out ' +
+        'address appears in the thread, that person; else null. meetingMinutes: when anyone in the ' +
+        'thread (this email or an earlier one) asks for or talks about availability (mine, theirs or ' +
+        'everyone\'s), asks for a meeting, call, training or chat, asks someone to suggest, find or set ' +
+        'up a time or send an invite, or proposes a day or timeframe to meet ("let\'s talk on Friday", ' +
+        '"January works better"), whether or not it names me, the meeting length it asks for (30 when ' +
+        'unstated, 60 for a training, workshop or course); null when there is no such talk, or the thread ' +
+        'shows the time is already settled (an invite was sent or a time agreed). ' +
+        'meetingDays: the days the thread proposes or narrows the meeting to, as YYYY-MM-DD, worked ' +
+        'out from the Date each message was sent ("Friday" is the first Friday after that date; ' +
+        '"next week" is that week\'s Monday to Friday; "tomorrow" the day after it was sent). When ' +
+        'people narrow it to a period ("first week of January", "after 11 January", "January works ' +
+        'better"), list the first weekdays everyone can do, up to 10. Leave out ' +
         'deadlines and dates that are not about when to meet; [] when none or no meeting. meetingTopic: ' +
         'when there is a meeting, what it would be about in 3 to 8 words ("Observer status updates"); ' +
         'else null. Use the language of the email.',

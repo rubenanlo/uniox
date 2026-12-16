@@ -13,8 +13,14 @@ import type { ReplyIdeas } from './quickReply';
 
 const SETTING = 'aiReplyIdeas';
 const MAX_ENTRIES = 300;
+/**
+ * Bumped when the read itself changes, so older reads are made again once:
+ * v2 reads the whole thread for a meeting ask (an earlier "suggest a time"
+ * still open), where v1 only read the newest message.
+ */
+const VERSION = 2;
 
-type Store = Record<string, { at: number; ideas: ReplyIdeas }>;
+type Store = Record<string, { at: number; ideas: ReplyIdeas; v?: number }>;
 
 const memory = new Map<string, ReplyIdeas>();
 /** Reads in flight, so two views opening the same email share one call. */
@@ -32,7 +38,7 @@ async function loadStore(): Promise<Store> {
 async function save(messageId: string, ideas: ReplyIdeas): Promise<void> {
   // Re-read first: the other window may have added entries since.
   const store = await loadStore();
-  store[messageId] = { at: Date.now(), ideas };
+  store[messageId] = { at: Date.now(), ideas, v: VERSION };
   const keep = Object.entries(store)
     .sort((a, b) => b[1].at - a[1].at)
     .slice(0, MAX_ENTRIES);
@@ -46,7 +52,8 @@ export async function cachedReplyIdeas(messageId: string, context: string): Prom
   const inFlight = pending.get(messageId);
   if (inFlight) return inFlight;
   const run = (async () => {
-    const saved = (await loadStore())[messageId]?.ideas;
+    const entry = (await loadStore())[messageId];
+    const saved = entry && (entry.v ?? 1) >= VERSION ? entry.ideas : undefined;
     if (saved) {
       memory.set(messageId, saved);
       return saved;

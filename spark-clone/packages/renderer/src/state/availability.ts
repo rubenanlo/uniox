@@ -145,8 +145,9 @@ export function detectAvailabilityAsk(message: MessageMeta): Promise<Availabilit
       const raw = await useAssistant
         .getState()
         .complete(
-          'Does this email ask me (the recipient) for my availability, ask me to propose or ' +
-            'agree on a time to meet or talk, or propose talking or meeting? Reply with JSON only, no prose: ' +
+          'Does this email ask for or talk about availability (mine, the sender\'s or everyone\'s), ask ' +
+            'for a meeting or call, ask anyone to propose, find or agree on a time to meet or talk, or ' +
+            'propose a day or timeframe to meet, whether or not it names me? Reply with JSON only, no prose: ' +
             '{"asks": boolean, "durationMinutes": number | null, "senderTimeZone": string | null, ' +
             '"days": string[], "topic": string | null}. ' +
             'durationMinutes: the meeting length the email asks for, else null. senderTimeZone: an ' +
@@ -323,6 +324,24 @@ export function othersOn(message: MessageMeta, ownEmails: Set<string>): Address[
     seen.add(e);
     return true;
   });
+}
+
+/**
+ * Everyone on a thread but the user: the newest message's people first, then
+ * anyone only on earlier messages (someone dropped from a reply still counts).
+ */
+export function othersOnThread(messages: MessageMeta[], ownEmails: Set<string>): Address[] {
+  const seen = new Set<string>();
+  const out: Address[] = [];
+  for (const m of [...messages].reverse()) {
+    for (const a of othersOn(m, ownEmails)) {
+      const e = a.email.toLowerCase();
+      if (seen.has(e)) continue;
+      seen.add(e);
+      out.push(a);
+    }
+  }
+  return out;
 }
 
 async function ownEmails(): Promise<Set<string>> {
