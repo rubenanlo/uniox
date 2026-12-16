@@ -120,6 +120,9 @@ function Avatar({ name, size = 18 }: { name: string; size?: number }) {
   );
 }
 
+/** dataTransfer type for a Sprint board card being dragged between columns */
+const TASK_DRAG_TYPE = 'application/x-uniox-task';
+
 const shortDate = (iso: string) =>
   new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' });
 
@@ -134,6 +137,7 @@ function Card({
   compact,
   showIds,
   onClick,
+  drag,
 }: {
   card: KanbanCard;
   selected: boolean;
@@ -150,6 +154,8 @@ function Card({
   compact: boolean;
   showIds: boolean;
   onClick: () => void;
+  /** set when grouped by status: the card can be dragged to another column */
+  drag?: { dragging: boolean; onStart: () => void; onEnd: () => void };
 }) {
   const badge = card.source ? SOURCE_BADGE[card.source] : null;
   // The pipeline badge only adds information when no project chip already says it.
@@ -163,7 +169,20 @@ function Card({
     <button
       onClick={onClick}
       data-kb={kb}
+      draggable={drag ? true : undefined}
+      onDragStart={
+        drag
+          ? (e) => {
+              e.dataTransfer.effectAllowed = 'move';
+              e.dataTransfer.setData(TASK_DRAG_TYPE, card.id);
+              drag.onStart();
+            }
+          : undefined
+      }
+      onDragEnd={drag?.onEnd}
       className={cn(
+        drag && 'active:cursor-grabbing',
+        drag?.dragging && 'opacity-40',
         'sb-card border-hairline bg-surface w-full cursor-pointer rounded-xl border px-3 py-2.5 text-left transition-colors',
         selected || focused
           ? 'border-[color-mix(in_oklab,var(--color-violet)_60%,var(--color-hairline))] ring-[3px] ring-[color-mix(in_oklab,var(--color-violet)_14%,transparent)]'
@@ -760,6 +779,15 @@ export function KanbanView({ board, onBack }: { board: KanbanBoard | null; onBac
     return out;
   }, [liveCards, now, projectNames]);
 
+  // Drag a card onto another column (status grouping only) to move it there.
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dropKey, setDropKey] = useState<string | null>(null);
+  const canDrag = groupBy === 'status';
+  const endDrag = () => {
+    setDragId(null);
+    setDropKey(null);
+  };
+
   const setStatus = (card: KanbanCard, status: string) => {
     const prev = moves[card.id] ?? card.status;
     if (status === prev) return;
@@ -1100,7 +1128,31 @@ export function KanbanView({ board, onBack }: { board: KanbanBoard | null; onBac
                 {columns.map((col, ci) => (
                   <section
                     key={col.key}
-                    className="border-hairline flex min-w-56 flex-1 basis-0 flex-col border-r last:border-r-0"
+                    onDragOver={(e) => {
+                      if (!canDrag || !e.dataTransfer.types.includes(TASK_DRAG_TYPE)) return;
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
+                      if (dropKey !== col.key) setDropKey(col.key);
+                    }}
+                    onDragLeave={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+                        setDropKey((k) => (k === col.key ? null : k));
+                    }}
+                    onDrop={(e) => {
+                      if (!canDrag) return;
+                      const id = e.dataTransfer.getData(TASK_DRAG_TYPE);
+                      endDrag();
+                      if (!id) return;
+                      e.preventDefault();
+                      const card = everyCard.find((c) => c.id === id);
+                      if (card) setStatus(card, col.key);
+                    }}
+                    className={cn(
+                      'border-hairline flex min-w-56 flex-1 basis-0 flex-col border-r transition-colors last:border-r-0',
+                      dropKey === col.key &&
+                        dragId !== null &&
+                        'bg-[color-mix(in_oklab,var(--color-violet)_7%,transparent)]',
+                    )}
                   >
                     {/* column header reads like a table header cell */}
                     <div className="border-hairline flex items-center gap-2 border-y px-3 py-2">
@@ -1124,6 +1176,15 @@ export function KanbanView({ board, onBack }: { board: KanbanBoard | null; onBac
                           selected={selectedId === card.id}
                           focused={!sidebarEngaged && cursor?.col === ci && cursor?.row === ri}
                           kb={`${ci}:${ri}`}
+                          drag={
+                            canDrag
+                              ? {
+                                  dragging: dragId === card.id,
+                                  onStart: () => setDragId(card.id),
+                                  onEnd: endDrag,
+                                }
+                              : undefined
+                          }
                           onClick={() => {
                             setSelectedId(card.id);
                             setFocus({ col: ci, row: ri });
