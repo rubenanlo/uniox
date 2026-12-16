@@ -41,7 +41,7 @@ function clipWhile(box: HTMLElement, a: Animation): Animation {
  * The box unfolds from where the button was: it grows on the Home cards'
  * spring while a clip opens left to right, then its parts cascade in.
  */
-function unfold(box: HTMLElement) {
+export function unfold(box: HTMLElement) {
   if (prefersReducedMotion()) return;
   const h = box.offsetHeight;
   clipWhile(
@@ -66,7 +66,7 @@ function unfold(box: HTMLElement) {
 }
 
 /** Folds the box shut; resolves when it is gone. */
-function foldUp(box: HTMLElement): Promise<unknown> {
+export function foldUp(box: HTMLElement): Promise<unknown> {
   if (prefersReducedMotion()) return Promise.resolve();
   box.style.overflow = 'hidden';
   return box.animate(

@@ -2191,3 +2191,285 @@ html[data-island='frosted'] .qr-bubble-in:has(> .qr-fold) {
   background: transparent;
   padding: 0;
 }
+
+/* Tasks in the brief (design A) and taking items out of it. */
+.mb-cnt {
+  font-weight: 400;
+  font-size: 12.5px;
+  color: var(--mb-grey);
+}
+.mb-tg {
+  margin: 12px 0 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--mb-soft);
+}
+.mb-tg span {
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--mb-grey);
+}
+.mb-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+}
+.mb-due,
+.mb-pj,
+.mb-st,
+.mb-chip-src {
+  font-size: 11px;
+  white-space: nowrap;
+  border-radius: 999px;
+  padding: 0 7px;
+  line-height: 18px;
+}
+.mb-due {
+  font-weight: 600;
+  border-radius: 5px;
+  background: var(--mb-rule);
+  color: var(--mb-soft);
+}
+.mb-due-late {
+  background: color-mix(in srgb, #e0574a 15%, transparent);
+  color: #c2412f;
+}
+.mb-due-today {
+  background: color-mix(in srgb, #d99a2b 16%, transparent);
+  color: #b07a12;
+}
+.dark .mb-due-late {
+  color: #ff8a7a;
+}
+.dark .mb-due-today {
+  color: #f0c060;
+}
+.mb-pj {
+  color: var(--mb-clay);
+  background: color-mix(in srgb, var(--mb-clay) 12%, transparent);
+}
+.mb-st {
+  color: var(--mb-soft);
+  box-shadow: inset 0 0 0 1px var(--mb-rule);
+}
+.mb-chip-src {
+  padding: 0;
+  color: var(--mb-grey);
+}
+.mb-row-btns {
+  display: flex;
+  gap: 6px;
+  margin-top: 9px;
+}
+.mb-projs {
+  margin: 6px 0 18px;
+}
+.mb-proj {
+  margin: 8px 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.4);
+  box-shadow: inset 0 0 0 1px var(--mb-rule);
+}
+.dark .mb-proj {
+  background: rgb(255 255 255 / 0.04);
+}
+.mb-proj h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.mb-proj h4 small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--mb-soft);
+}
+.mb-mini {
+  border-radius: 7px;
+  padding: 2px 9px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--mb-clay);
+  background: color-mix(in srgb, var(--mb-clay) 12%, transparent);
+}
+.mb-mini:hover {
+  background: color-mix(in srgb, var(--mb-clay) 20%, transparent);
+}
+.mb-tr {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 7px 0;
+  border-top: 1px solid var(--mb-rule);
+  font-size: 13px;
+}
+.mb-proj h4 + .mb-tr {
+  margin-top: 6px;
+}
+.mb-tr a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mb-who {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--mb-clay);
+  background: color-mix(in srgb, var(--mb-clay) 14%, transparent);
+}
+.mb-stale,
+.mb-ok {
+  font-size: 11.5px;
+  white-space: nowrap;
+  color: var(--mb-soft);
+}
+.mb-stale {
+  color: #c2412f;
+}
+.dark .mb-stale {
+  color: #ff8a7a;
+}
+.mb-nudge-text {
+  display: block;
+  width: 100%;
+  resize: none;
+  background: transparent;
+  outline: none;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--mb-ink);
+}
+
+/* ✕ and ··· show on hover or focus; ⌫ on a focused item hides it for today. */
+.mb-dis {
+  position: relative;
+  outline: none;
+}
+.mb-dis:focus-visible {
+  box-shadow: inset 3px 0 0 var(--mb-clay);
+}
+.mb-dis-tools {
+  position: absolute;
+  top: 10px;
+  right: 0;
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.mb-proj > .mb-dis-tools {
+  top: 8px;
+  right: 8px;
+}
+.mb-dis-tools button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--mb-soft);
+}
+.mb-dis-tools button:hover {
+  color: var(--mb-ink);
+  background: var(--mb-rule);
+}
+.mb-dis:hover > .mb-dis-tools,
+.mb-dis:focus-within > .mb-dis-tools,
+.mb-dis:focus > .mb-dis-tools,
+.mb-dis-open > .mb-dis-tools {
+  opacity: 1;
+}
+/* Keep the project's own Nudge clear of the hover tools. */
+.mb-proj h4 {
+  padding-right: 56px;
+}
+.mb-menu {
+  position: absolute;
+  top: 36px;
+  right: 0;
+  z-index: 20;
+  min-width: 210px;
+  padding: 4px;
+  border-radius: 11px;
+  border: 1px solid var(--mb-rule);
+  background: rgb(255 255 255 / 0.92);
+  backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: 0 14px 34px -12px rgb(0 0 0 / 0.35);
+  transform-origin: top right;
+}
+.dark .mb-menu {
+  background: rgb(42 43 51 / 0.92);
+}
+.mb-menu button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  text-align: left;
+  color: var(--mb-ink);
+}
+.mb-menu .mb-menu-on {
+  background: color-mix(in srgb, var(--mb-clay) 12%, transparent);
+}
+.mb-menu kbd {
+  border: 1px solid var(--mb-rule);
+  border-radius: 4px;
+  padding: 0 4px;
+  font: 10.5px var(--font-mono);
+  color: var(--mb-soft);
+}
+.mb-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  z-index: 30;
+  transform: translateX(-50%);
+  padding: 7px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  white-space: nowrap;
+  color: #fff;
+  background: rgb(29 28 34 / 0.92);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.3);
+  animation: mb-toast-in 0.42s cubic-bezier(0.34, 1.32, 0.5, 1);
+}
+.dark .mb-toast {
+  color: #111;
+  background: rgb(244 243 248 / 0.95);
+}
+.mb-toast button {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.mb-toast kbd {
+  font: 10.5px var(--font-mono);
+  opacity: 0.6;
+}
+@keyframes mb-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 16px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mb-toast {
+    animation: none;
+  }
+}

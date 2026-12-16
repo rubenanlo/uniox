@@ -18,6 +18,8 @@ export interface KanbanCard {
   taskId: number | null;
   /** ISO created time — drives the "new since last seen" badge */
   createdTime: string;
+  /** ISO last-edited time: how long a task has sat without a change. */
+  editedTime?: string;
   /** which request pipeline the task came from, if any */
   source: KanbanSource | null;
   /** Names on the task's people properties (Assignee and the like). */

@@ -153,6 +153,7 @@ export async function fetchBoard(token: string): Promise<KanbanBoard> {
       requestedBy: (props['Requested by']?.email as string) ?? null,
       taskId: (props['ID']?.unique_id?.number as number) ?? null,
       createdTime: (page['created_time'] as string) ?? '',
+      editedTime: (page['last_edited_time'] as string) ?? undefined,
       source: cardSource(props),
       assignees: assigneesOf(props),
     });
