@@ -5,6 +5,7 @@ import type { Brief } from '../lib/brief/compose';
 import { makeBrief } from '../lib/brief/gather';
 import { prune, readDismissed, type DismissMode, type Dismissed } from '../lib/brief/dismiss';
 import type { BriefTasks } from '../lib/brief/tasks';
+import { settleOnce, type Settling } from '../lib/undoSettle';
 
 /** Setting holding today's brief; yesterday's is ignored, never shown. */
 const SETTING = 'morningBrief';
@@ -17,6 +18,8 @@ export interface UndoStep {
   /** "Hidden for today", "Won't show again", "Marked done in Notion". */
   label: string;
   run(): void;
+  /** Once the Undo is gone without being used (timed out, replaced, sheet closed). */
+  onSettled?(): void;
 }
 
 interface BriefState {
@@ -40,6 +43,8 @@ interface BriefState {
 
 let loaded = false;
 let undoTimer = 0;
+/** The step on offer, so it settles when its Undo goes away unused. */
+let offered: Settling | null = null;
 
 async function loadSaved(): Promise<Brief | null> {
   const saved = (await api
@@ -96,7 +101,10 @@ export const useBrief = create<BriefState>((set, get) => ({
     }
   },
 
-  close: () => set({ open: false, undo: null }),
+  close: () => {
+    get().offerUndo(null);
+    set({ open: false });
+  },
 
   dismiss: (key, mode) => {
     const prev = get().dismissed;
@@ -125,7 +133,10 @@ export const useBrief = create<BriefState>((set, get) => ({
 
   offerUndo: (step) => {
     window.clearTimeout(undoTimer);
-    set({ undo: step });
-    if (step) undoTimer = window.setTimeout(() => set({ undo: null }), 6000);
+    // The previous Undo is out of reach now: settle it (a no-op if it ran).
+    offered?.settle();
+    offered = step ? settleOnce(step.run, step.onSettled) : null;
+    set({ undo: step && offered ? { label: step.label, run: offered.run } : null });
+    if (step) undoTimer = window.setTimeout(() => get().offerUndo(null), 6000);
   },
 }));

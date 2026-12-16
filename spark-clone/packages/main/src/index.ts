@@ -66,7 +66,14 @@ const builtInGoogleClient = defaultGoogleClient({
   MAIN_VITE_GOOGLE_CLIENT_ID: import.meta.env.MAIN_VITE_GOOGLE_CLIENT_ID,
   MAIN_VITE_GOOGLE_CLIENT_SECRET: import.meta.env.MAIN_VITE_GOOGLE_CLIENT_SECRET,
 });
-import { fetchBoard, fetchPageBlocks, setPageStatus, validateToken } from './notion';
+import {
+  fetchBoard,
+  fetchPageBlocks,
+  fetchPageStatus,
+  setPageStatus,
+  validateToken,
+} from './notion';
+import { fireTaskRoutine, validRoutineToken, validRoutineUrl } from './claude-routine';
 import { authorizeNotion } from './notion-auth';
 import { printHtml } from './print';
 import { SyncBridge } from './sync-bridge';
@@ -757,6 +764,12 @@ function registerIpc(): void {
       const { pageId } = args as { pageId: string };
       return token && /^[0-9a-f-]{32,36}$/i.test(pageId) ? fetchPageBlocks(token, pageId) : [];
     }
+    if (channel === 'claude-routine:status') {
+      return {
+        url: credentials!.getRoutineUrl(),
+        tokenSet: !!credentials!.getRoutineToken(),
+      };
+    }
     if (channel === 'ai:status') {
       return ai!.status();
     }
@@ -1048,6 +1061,49 @@ function registerIpc(): void {
         } catch (err) {
           return { ok: false, error: err instanceof Error ? err.message : String(err) };
         }
+      }
+      case 'claude-routine:config': {
+        const { url, token, clear } = (args ?? {}) as {
+          url?: string;
+          token?: string;
+          clear?: boolean;
+        };
+        if (clear) {
+          credentials!.clearRoutine();
+          return { ok: true };
+        }
+        if (url !== undefined && !validRoutineUrl(url)) {
+          return {
+            ok: false,
+            error:
+              'Paste the routine URL from claude.ai/code/routines (https://api.anthropic.com/v1/claude_code/routines/…/fire).',
+          };
+        }
+        if (token !== undefined && !validRoutineToken(token)) {
+          return { ok: false, error: 'The routine token starts with sk-ant-oat01-.' };
+        }
+        if (url !== undefined) credentials!.setRoutineUrl(url.trim());
+        if (token !== undefined) credentials!.setRoutineToken(token.trim());
+        return { ok: true };
+      }
+      case 'claude-routine:fire': {
+        const { pageId } = args as { pageId: string };
+        if (typeof pageId !== 'string' || !/^[0-9a-f-]{32,36}$/i.test(pageId)) {
+          return { outcome: 'failed', error: 'invalid task' };
+        }
+        const notionToken = credentials!.getNotionToken();
+        return fireTaskRoutine(
+          {
+            url: credentials!.getRoutineUrl(),
+            token: credentials!.getRoutineToken(),
+            readTask: (id) =>
+              notionToken
+                ? fetchPageStatus(notionToken, id)
+                : Promise.reject(new Error('Notion is not connected')),
+            fetch: (input, init) => net.fetch(input as string, init),
+          },
+          pageId,
+        );
       }
       case 'notion:connect': {
         const supplied = args as { clientId?: string; clientSecret?: string };

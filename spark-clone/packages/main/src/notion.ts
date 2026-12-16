@@ -208,6 +208,17 @@ export async function setPageStatus(token: string, pageId: string, status: strin
   boardCache = null;
 }
 
+/** A task's current Status and page URL, read fresh from Notion (no cache). */
+export async function fetchPageStatus(
+  token: string,
+  pageId: string,
+): Promise<{ status: string | null; url: string }> {
+  const page = await notionFetch(token, `/pages/${pageId}`);
+  const status = (page['properties']?.['Status']?.status?.name as string | undefined) ?? null;
+  const url = (page['url'] as string | undefined) || `https://www.notion.so/${pageId.replace(/-/g, '')}`;
+  return { status, url };
+}
+
 function blockOf(b: Json): NotionBlock | null {
   const type = b['type'] as string;
   const data = (b[type] ?? {}) as Json;

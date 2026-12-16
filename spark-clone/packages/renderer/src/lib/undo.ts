@@ -1,4 +1,5 @@
 import { toast } from 'sonner';
+import { settleOnce } from './undoSettle';
 
 const UNDO_TTL_MS = 5000;
 
@@ -17,12 +18,19 @@ function invoke(entry: UndoEntry) {
   entry.run();
 }
 
-/** Show an action toast with an Undo button and arm ⌘Z to revert it. */
-export function toastWithUndo(message: string, run: () => void) {
-  const entry: UndoEntry = { run, expiresAt: 0, toastId: '' };
+/**
+ * Show an action toast with an Undo button and arm ⌘Z to revert it.
+ * `onSettled` runs once the toast closes without an undo (it timed out or was
+ * dismissed), never after Undo.
+ */
+export function toastWithUndo(message: string, run: () => void, onSettled?: () => void) {
+  const step = settleOnce(run, onSettled);
+  const entry: UndoEntry = { run: step.run, expiresAt: 0, toastId: '' };
   entry.toastId = toast(message, {
     duration: UNDO_TTL_MS,
     action: { label: 'Undo ⌘Z', onClick: () => invoke(entry) },
+    onAutoClose: step.settle,
+    onDismiss: step.settle,
   });
   entry.expiresAt = Date.now() + UNDO_TTL_MS;
   last = entry;

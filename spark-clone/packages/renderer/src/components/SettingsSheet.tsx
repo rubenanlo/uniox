@@ -1597,6 +1597,102 @@ function IntegrationsTab() {
           </p>
         </div>
       )}
+      <ClaudeRoutineSettings />
+    </div>
+  );
+}
+
+/**
+ * The Claude Code routine started when a task is set to "Assign to Claude".
+ * The token is a per-routine token from claude.ai/code/routines, stored
+ * encrypted in the main process; the renderer only learns whether it is set.
+ */
+function ClaudeRoutineSettings() {
+  const [stored, setStored] = useState<{ url: string | null; tokenSet: boolean }>({
+    url: null,
+    tokenSet: false,
+  });
+  const [url, setUrl] = useState('');
+  const [token, setToken] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    void api.query('claude-routine:status', undefined).then((s) => {
+      setStored(s);
+      setUrl(s.url ?? '');
+    });
+  }, []);
+
+  const urlChanged = url.trim() !== (stored.url ?? '');
+  const save = () => {
+    setBusy(true);
+    void api
+      .command('claude-routine:config', {
+        url: urlChanged ? url.trim() : undefined,
+        token: token.trim() ? token.trim() : undefined,
+      })
+      .then((res) => {
+        setBusy(false);
+        if (!res.ok) return setError(res.error ?? 'Could not save the routine');
+        setError(null);
+        setToken('');
+        setStored((s) => ({ url: url.trim() || s.url, tokenSet: s.tokenSet || !!token.trim() }));
+        toast('Claude routine saved');
+      });
+  };
+  const clear = () => {
+    void api.command('claude-routine:config', { clear: true }).then(() => {
+      setStored({ url: null, tokenSet: false });
+      setUrl('');
+      setToken('');
+      setError(null);
+    });
+  };
+
+  const ready = !!stored.url && stored.tokenSet;
+  return (
+    <div className="border-hairline mt-6 border-t pt-4">
+      <Row label="Claude routine">
+        <span className={cn('text-[12px] font-semibold', ready ? 'text-emerald-500' : 'text-ink-faint')}>
+          {ready ? 'Set' : 'Not set'}
+        </span>
+      </Row>
+      <Row label="Claude routine URL">
+        <input value={url} onChange={(e) => setUrl(e.target.value)}
+          placeholder="https://api.anthropic.com/v1/claude_code/routines/…/fire"
+          aria-label="Claude routine URL" className={inputCls} />
+      </Row>
+      <Row label="Claude routine token">
+        <input type="password" value={token} onChange={(e) => setToken(e.target.value)}
+          placeholder={stored.tokenSet ? 'Set · paste a new one to replace it' : 'sk-ant-oat01-…'}
+          aria-label="Claude routine token" className={inputCls} />
+      </Row>
+      {/* not a Row: a <label> around two buttons would press the first on any click */}
+      <div className="flex items-center justify-end gap-2 py-2.5">
+        {(stored.url || stored.tokenSet) && (
+          <button onClick={clear} className="text-ink-faint hover:text-ink text-[12px] underline">
+            Remove
+          </button>
+        )}
+        <button
+          onClick={save}
+          disabled={busy || (!urlChanged && !token.trim())}
+          className="bg-accent rounded-lg px-2.5 py-1.5 text-[12px] font-semibold text-white hover:opacity-90 disabled:opacity-50"
+        >
+          Save
+        </button>
+      </div>
+      {error && (
+        <p className="text-danger mt-3 text-[11.5px] leading-relaxed" role="alert">
+          {error}
+        </p>
+      )}
+      <p className="text-ink-faint mt-3 text-[11.5px] leading-relaxed">
+        When a task is set to “Assign to Claude” here (brief or Sprint board), Uniox starts this
+        routine once the Undo is gone. From the routine’s API trigger at claude.ai/code/routines:
+        the URL and its token (sk-ant-oat01-…, shown once), not your Claude API key. Stored
+        encrypted in the OS keychain.
+      </p>
     </div>
   );
 }

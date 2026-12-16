@@ -34,6 +34,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { api } from '../../lib/api';
 import { toastWithUndo } from '../../lib/undo';
+import { startClaudeRoutine } from '../../lib/claudeRoutine';
 import { cn } from '../../lib/utils';
 import { assistantOwnsEscape } from '../../state/assistant';
 import { useKanban } from '../../state/kanban';
@@ -769,12 +770,19 @@ export function KanbanView({ board, onBack }: { board: KanbanBoard | null; onBac
     void api.command('notion:set-status', { pageId: card.id, status }).then((res) => {
       if (res.ok) {
         // toastWithUndo arms app-wide ⌘Z (menu accelerator) while the toast is up.
-        toastWithUndo(`Moved to ${status}`, () => {
-          setMoves((m) => ({ ...m, [card.id]: prev }));
-          void api.command('notion:set-status', { pageId: card.id, status: prev }).then((undo) => {
-            if (!undo.ok) toast(`Could not undo: ${undo.error ?? 'unknown error'}`);
-          });
-        });
+        toastWithUndo(
+          `Moved to ${status}`,
+          () => {
+            setMoves((m) => ({ ...m, [card.id]: prev }));
+            void api
+              .command('notion:set-status', { pageId: card.id, status: prev })
+              .then((undo) => {
+                if (!undo.ok) toast(`Could not undo: ${undo.error ?? 'unknown error'}`);
+              });
+          },
+          // Handed to Claude: start the routine once the Undo window closed unused.
+          status === CLAUDE_STATUS ? () => void startClaudeRoutine(card.id) : undefined,
+        );
       } else {
         setMoves((m) => ({ ...m, [card.id]: prev }));
         toast(`Could not move the task: ${res.error ?? 'unknown error'}`);

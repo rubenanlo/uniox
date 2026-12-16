@@ -11,6 +11,8 @@ const NOTION_TOKEN_KEY = '_notion_token';
 const NOTION_CLIENT_KEY = '_notion_client';
 const AI_KEY = '_ai_key';
 const AI_MODEL_KEY = '_ai_model';
+const ROUTINE_URL_KEY = '_claude_routine_url';
+const ROUTINE_TOKEN_KEY = '_claude_routine_token';
 
 /**
  * Account credentials, encrypted with the OS keychain-backed safeStorage
@@ -145,5 +147,30 @@ export class CredentialStore {
 
   getAiModel(): string | null {
     return this.decrypt(AI_MODEL_KEY);
+  }
+
+  /** The Claude routine trigger: fire URL and its per-routine token (sk-ant-oat01-…). */
+  setRoutineUrl(url: string): void {
+    this.cache[ROUTINE_URL_KEY] = this.encrypt(url);
+    this.persist();
+  }
+
+  getRoutineUrl(): string | null {
+    return this.decrypt(ROUTINE_URL_KEY);
+  }
+
+  setRoutineToken(token: string): void {
+    this.cache[ROUTINE_TOKEN_KEY] = this.encrypt(token);
+    this.persist();
+  }
+
+  getRoutineToken(): string | null {
+    return this.decrypt(ROUTINE_TOKEN_KEY);
+  }
+
+  clearRoutine(): void {
+    delete this.cache[ROUTINE_URL_KEY];
+    delete this.cache[ROUTINE_TOKEN_KEY];
+    this.persist();
   }
 }

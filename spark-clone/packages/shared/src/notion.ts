@@ -92,3 +92,13 @@ export interface NotionBlock {
   text: string;
   checked?: boolean;
 }
+
+/** What starting the Claude routine for an assigned task came to. */
+export type RoutineFireResult =
+  | { outcome: 'started'; sessionId: string; sessionUrl: string }
+  /** No routine URL or token in Settings: the task is assigned, nothing was sent. */
+  | { outcome: 'not-configured' }
+  /** The task is no longer "Assign to Claude" in Notion: nothing was sent. */
+  | { outcome: 'skipped'; status: string | null }
+  /** `retryAfter`: seconds, from a 429's Retry-After header. */
+  | { outcome: 'failed'; error: string; retryAfter?: number };

@@ -21,7 +21,7 @@ import type {
   ThreadSummary,
 } from './models';
 import type { Calendar, CalendarEvent, CalendarEventInput } from './calendar';
-import type { KanbanBoard, NotionBlock } from './notion';
+import type { KanbanBoard, NotionBlock, RoutineFireResult } from './notion';
 import type { MailtoDraft } from './mailto';
 import type { ComposerState, ComposerWindowState } from './compose';
 import type { OutgoingAttachment, OutgoingDraft, Task } from './tasks';
@@ -93,6 +93,8 @@ export interface Queries {
   'notion:status': { args: undefined; result: { configured: boolean; hasClient: boolean } };
   'notion:board': { args: undefined; result: KanbanBoard | null };
   'notion:page': { args: { pageId: string }; result: NotionBlock[] };
+  /** Main process: the Claude routine trigger's URL, and whether a token is stored (never the token). */
+  'claude-routine:status': { args: undefined; result: { url: string | null; tokenSet: boolean } };
   /** Whether the Claude API key is stored and which model is selected. */
   'ai:status': { args: undefined; result: { configured: boolean; model: string } };
   /** Events overlapping [startMs, endMs) — stored local/Google rows only. */
@@ -262,6 +264,19 @@ export interface Commands {
     args: { pageId: string; status: string };
     result: { ok: boolean; error?: string };
   };
+  /**
+   * Store the Claude routine trigger (encrypted). An omitted field is kept;
+   * `clear` forgets both.
+   */
+  'claude-routine:config': {
+    args: { url?: string; token?: string; clear?: boolean };
+    result: { ok: boolean; error?: string };
+  };
+  /**
+   * Start the Claude routine for a task assigned to Claude, after its Undo
+   * window closed. Re-reads the status from Notion first; never retried.
+   */
+  'claude-routine:fire': { args: { pageId: string }; result: RoutineFireResult };
   /** Browser OAuth grant flow; client config persists after first use (like Google). */
   'notion:connect': {
     args: { clientId?: string; clientSecret?: string };

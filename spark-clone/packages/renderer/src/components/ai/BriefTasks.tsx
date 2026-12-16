@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { CLAUDE_STATUS } from '@app/shared';
 import { api } from '../../lib/api';
+import { startClaudeRoutine } from '../../lib/claudeRoutine';
 import { textToHtml } from '../../lib/quickReply';
 import { useBrief } from '../../state/brief';
 import { useUi } from '../../state/store';
@@ -80,18 +81,40 @@ function TaskTitle({ t }: { t: BriefTask }) {
   );
 }
 
-/** One click hands the task to Claude: its Notion status becomes "Assign to Claude". */
+/**
+ * One click hands the task to Claude: its Notion status becomes "Assign to
+ * Claude", and once the Undo is gone unused the Claude routine starts on it.
+ */
 function useAssignToClaude(t: BriefTask) {
   const [assigned, setAssigned] = useState(t.status === CLAUDE_STATUS);
+  const [session, setSession] = useState<string | null>(null);
   const assign = async () => {
     if (!(await setStatus(t, CLAUDE_STATUS))) return;
     setAssigned(true);
     useBrief.getState().offerUndo({
       label: 'Assigned to Claude',
       run: () => void setStatus(t, t.status).then((ok) => ok && setAssigned(false)),
+      onSettled: () => void startClaudeRoutine(t.id, setSession),
     });
   };
-  return { assigned, assign };
+  return { assigned, assign, session };
+}
+
+/** "Assigned to Claude", with a link to the run once the routine started. */
+function AssignedNote({ session }: { session: string | null }) {
+  return (
+    <p className="mb-done-note">
+      Assigned to Claude
+      {session && (
+        <>
+          {' · '}
+          <a href={session} target="_blank" rel="noreferrer">
+            Open session
+          </a>
+        </>
+      )}
+    </p>
+  );
 }
 
 function UrgentRow({ t, i }: { t: BriefTask; i: number }) {
@@ -100,7 +123,7 @@ function UrgentRow({ t, i }: { t: BriefTask; i: number }) {
     : t.high && t.tone !== 'late'
       ? 'High priority'
       : undefined;
-  const { assigned, assign } = useAssignToClaude(t);
+  const { assigned, assign, session } = useAssignToClaude(t);
   return (
     <BriefLi
       dkey={taskKey(t.id)}
@@ -111,7 +134,7 @@ function UrgentRow({ t, i }: { t: BriefTask; i: number }) {
       <div className="min-w-0">
         <TaskTitle t={t} />
         <Chips t={assigned ? { ...t, status: CLAUDE_STATUS } : t} src={src} />
-        {assigned && <p className="mb-done-note">Assigned to Claude</p>}
+        {assigned && <AssignedNote session={session} />}
         <div className="mb-row-btns">
           {!assigned && (
             <button className="mb-ghost" onClick={() => void assign()}>
@@ -134,7 +157,7 @@ function UrgentRow({ t, i }: { t: BriefTask; i: number }) {
 
 function FreshRow({ t, i }: { t: BriefTask; i: number }) {
   const [taken, setTaken] = useState(false);
-  const { assigned, assign } = useAssignToClaude(t);
+  const { assigned, assign, session } = useAssignToClaude(t);
   const take = async () => {
     if (!(await setStatus(t, 'Not started'))) return;
     setTaken(true);
@@ -156,7 +179,7 @@ function FreshRow({ t, i }: { t: BriefTask; i: number }) {
         <TaskTitle t={t} />
         <Chips t={{ ...t, status }} src={who} />
         {assigned ? (
-          <p className="mb-done-note">Assigned to Claude</p>
+          <AssignedNote session={session} />
         ) : taken ? (
           <p className="mb-done-note">Taken: moved to Not started</p>
         ) : (
