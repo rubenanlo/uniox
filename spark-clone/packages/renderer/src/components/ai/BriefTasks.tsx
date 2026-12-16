@@ -36,7 +36,7 @@ const without = (t: BriefTasks, id: string): BriefTasks => ({
 });
 
 /** Done in Notion, out of the brief; Undo puts it back as it was. */
-async function markDone(task: BriefTask) {
+export async function markDone(task: BriefTask) {
   if (!(await setStatus(task, 'Done'))) return;
   const s = useBrief.getState();
   const before = s.brief?.tasks;
@@ -81,7 +81,7 @@ function TaskTitle({ t }: { t: BriefTask }) {
 }
 
 /** One click hands the task to Claude: its Notion status becomes "Assign to Claude". */
-function useAssignToClaude(t: BriefTask) {
+export function useAssignToClaude(t: BriefTask) {
   const [assigned, setAssigned] = useState(t.status === CLAUDE_STATUS);
   const assign = async () => {
     if (!(await setStatus(t, CLAUDE_STATUS))) return;
@@ -176,7 +176,7 @@ function FreshRow({ t, i }: { t: BriefTask; i: number }) {
   );
 }
 
-function Initial({ name }: { name: string }) {
+export function Initial({ name }: { name: string }) {
   return (
     <span className="mb-who" title={name}>
       {name.trim()[0]?.toUpperCase() ?? '?'}
@@ -186,7 +186,13 @@ function Initial({ name }: { name: string }) {
 
 /* ───────────── Nudge ───────────── */
 
-function NudgeFold({ p, onClosed }: { p: WaitingProject; onClosed: (sent?: string) => void }) {
+export function NudgeFold({
+  p,
+  onClosed,
+}: {
+  p: WaitingProject;
+  onClosed: (sent?: string) => void;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const [nudge, setNudge] = useState<Nudge | null>(null);
   const configured = useAssistant((s) => s.configured);
@@ -353,12 +359,23 @@ function Project({ p }: { p: WaitingProject }) {
 /* ───────────── Section ───────────── */
 
 /** Design A: one Tasks section after Needs attention, from the Sprint board. */
-export function TasksSection({ tasks, day }: { tasks: BriefTasks; day: string }) {
+export function TasksSection({
+  tasks,
+  day,
+  noWaiting,
+}: {
+  tasks: BriefTasks;
+  day: string;
+  /** The Projects section shows who to follow up with instead. */
+  noWaiting?: boolean;
+}) {
   const dismissed = useBrief((s) => s.dismissed);
   const keep = (t: BriefTask) => !isDismissed(dismissed, taskKey(t.id), day);
   const urgent = tasks.urgent.filter(keep);
   const fresh = tasks.fresh.filter(keep);
-  const waiting = tasks.waiting.filter((p) => !isDismissed(dismissed, projectKey(p.project), day));
+  const waiting = noWaiting
+    ? []
+    : tasks.waiting.filter((p) => !isDismissed(dismissed, projectKey(p.project), day));
   if (!urgent.length && !fresh.length && !waiting.length) return null;
   const waitingCount = waiting.reduce((s, p) => s + p.tasks.length, 0);
   return (

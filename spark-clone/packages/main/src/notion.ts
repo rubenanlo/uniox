@@ -1,4 +1,11 @@
-import type { KanbanBoard, KanbanCard, KanbanSource, NotionBlock } from '@app/shared';
+import type {
+  DebriefPart,
+  KanbanBoard,
+  KanbanCard,
+  KanbanSource,
+  NotionBlock,
+  ProjectDebrief,
+} from '@app/shared';
 
 /**
  * The Sprint board is a multi-source database (Tasks + Sprints), which the
@@ -6,17 +13,15 @@ import type { KanbanBoard, KanbanCard, KanbanSource, NotionBlock } from '@app/sh
  * and talk to the Tasks data source directly.
  */
 const TASKS_DATA_SOURCE = '256c2d31-3cb0-45d1-a17a-7dd477f911db';
+/** WebDev Hub › Projects: one page per project, its Daily brief on top. */
+const PROJECTS_DATA_SOURCE = '37f17819-7327-444b-a4d8-bcbad733f291';
+/** Projects the brief debriefs. */
+const ACTIVE_PROJECT = ['In progress', 'Onboarding'];
 const API = 'https://api.notion.com/v1';
 const NOTION_VERSION = '2025-09-03';
 
 /** Board order, left to right; Done and Dropped are excluded at the query. */
-const COLUMN_ORDER = [
-  'Requests',
-  'Not started',
-  'In progress',
-  'Review requested',
-  'Approved',
-];
+const COLUMN_ORDER = ['Requests', 'Not started', 'In progress', 'Review requested', 'Approved'];
 
 const PRIORITY_RANK: Record<string, number> = { High: 0, Medium: 1, Low: 2 };
 
@@ -75,8 +80,7 @@ async function projectTitle(token: string, pageId: string): Promise<string> {
     const page = await notionFetch(token, `/pages/${pageId}`);
     const props = (page['properties'] ?? {}) as Json;
     const titleProp = Object.values(props).find((p: Json) => p?.type === 'title') as
-      | Json
-      | undefined;
+      Json | undefined;
     const title = richText(titleProp?.['title']) || 'Untitled';
     projectTitleCache.set(pageId, title);
     return title;
@@ -154,9 +158,7 @@ export async function fetchBoard(token: string): Promise<KanbanBoard> {
       url: (page['url'] as string) ?? '',
       title: richText(props['Name']?.title) || 'Untitled',
       status: (props['Status']?.status?.name as string) ?? 'Not started',
-      priority: ((props['Priority']?.multi_select as Json[]) ?? []).map(
-        (o) => o['name'] as string,
-      ),
+      priority: ((props['Priority']?.multi_select as Json[]) ?? []).map((o) => o['name'] as string),
       projects: await Promise.all(projectIds.map((id) => projectTitle(token, id))),
       dueDate: (props['Due Date']?.date?.start as string) ?? null,
       requestedBy: (props['Requested by']?.email as string) ?? null,
@@ -250,4 +252,99 @@ export async function fetchPageBlocks(token: string, pageId: string): Promise<No
     cursor = body['has_more'] ? (body['next_cursor'] as string) : undefined;
   } while (cursor);
   return blocks;
+}
+
+/* ───────────── Project debriefs ───────────── */
+
+/** Rich text as runs, keeping @-mentions of pages (tasks) as links. */
+export function richParts(arr: unknown): DebriefPart[] {
+  if (!Array.isArray(arr)) return [];
+  const out: DebriefPart[] = [];
+  for (const t of arr as Json[]) {
+    const text = (t?.['plain_text'] as string) ?? '';
+    if (!text) continue;
+    const pageId =
+      t?.['type'] === 'mention' && t['mention']?.type === 'page'
+        ? (t['mention']?.page?.id as string | undefined)
+        : undefined;
+    const last = out[out.length - 1];
+    if (pageId) out.push({ text: text.replace(/\s+$/, ''), taskId: pageId });
+    else if (last && !last.taskId) last.text += text;
+    else out.push({ text });
+  }
+  return out;
+}
+
+/**
+ * The page's "Daily brief" bullets and its "Updated …" line, from the
+ * top-level blocks: reading stops at the first divider after the brief (the
+ * project template below it is not the debrief).
+ */
+export function debriefOf(blocks: Json[]): Pick<ProjectDebrief, 'story' | 'updated'> {
+  const story: DebriefPart[][] = [];
+  let updated: string | null = null;
+  let inBrief = false;
+  for (const b of blocks) {
+    const type = b['type'] as string;
+    const data = (b[type] ?? {}) as Json;
+    if (type === 'divider') {
+      if (inBrief || story.length) break;
+      continue;
+    }
+    if (/^heading_/.test(type)) {
+      if (inBrief) break;
+      inBrief = /daily brief/i.test(richText(data['rich_text']));
+      continue;
+    }
+    if (type === 'paragraph' && !updated) {
+      const m = /^\s*Updated\s+(.+)$/i.exec(richText(data['rich_text']));
+      if (m) updated = m[1]!.trim();
+    }
+    if (
+      inBrief &&
+      (type === 'bulleted_list_item' || type === 'numbered_list_item' || type === 'paragraph')
+    ) {
+      const parts = richParts(data['rich_text']);
+      if (parts.some((p) => p.text.trim())) story.push(parts);
+    }
+  }
+  return { story, updated };
+}
+
+let projectsCache: { list: ProjectDebrief[]; at: number } | null = null;
+const PROJECTS_CACHE_MS = 5 * 60_000;
+
+/** Active projects with their Daily brief, read from each project page. */
+export async function fetchProjectDebriefs(token: string): Promise<ProjectDebrief[]> {
+  if (projectsCache && Date.now() - projectsCache.at < PROJECTS_CACHE_MS) return projectsCache.list;
+  const body = await notionFetch(token, `/data_sources/${PROJECTS_DATA_SOURCE}/query`, {
+    method: 'POST',
+    body: JSON.stringify({
+      filter: { or: ACTIVE_PROJECT.map((s) => ({ property: 'Status', status: { equals: s } })) },
+      page_size: 50,
+    }),
+  });
+  const pages = (body['results'] as Json[]) ?? [];
+  const list = await Promise.all(
+    pages.map(async (page): Promise<ProjectDebrief> => {
+      const props = (page['properties'] ?? {}) as Json;
+      const id = page['id'] as string;
+      const titleProp = Object.values(props).find((p: Json) => p?.type === 'title') as
+        Json | undefined;
+      // Only the top of the page: the debrief sits above the template.
+      const top = await notionFetch(token, `/blocks/${id}/children?page_size=100`).catch(
+        () => ({ results: [] }) as Json,
+      );
+      return {
+        id,
+        url: (page['url'] as string) || `https://www.notion.so/${id.replace(/-/g, '')}`,
+        name: richText(titleProp?.['title']) || 'Untitled',
+        status: (props['Status']?.status?.name as string) ?? '',
+        deadline: (props['Deadline']?.date?.start as string | undefined) ?? null,
+        ...debriefOf((top['results'] as Json[]) ?? []),
+      };
+    }),
+  );
+  projectsCache = { list, at: Date.now() };
+  return list;
 }

@@ -6,6 +6,7 @@
  */
 import type { DayKind, DayShape } from './shape';
 import type { BriefTasks } from './tasks';
+import type { ProjectLine } from './projects';
 
 export interface BriefSettings {
   language: string;
@@ -66,6 +67,8 @@ export interface Brief {
   resolved: BriefItem[];
   /** From the Sprint board, in code; absent when Notion isn't connected. */
   tasks?: BriefTasks;
+  /** Active projects: Daily brief from each Notion page + the board's tasks. */
+  projects?: ProjectLine[];
 }
 
 export const BRIEF_SYSTEM = `You write a person's morning brief: a 30-second glance at the shape of their day and the few things worth knowing, so they start oriented instead of overwhelmed.
