@@ -111,6 +111,13 @@ function assigneesOf(props: Json): string[] {
   return [...names];
 }
 
+/** Every option of the Tasks Status property, in Notion's order. */
+async function statusOptions(token: string): Promise<string[]> {
+  const ds: Json = await notionFetch(token, `/data_sources/${TASKS_DATA_SOURCE}`);
+  const options = (ds['properties']?.['Status']?.status?.options as Json[]) ?? [];
+  return options.map((o) => o['name'] as string).filter(Boolean);
+}
+
 export async function fetchBoard(token: string): Promise<KanbanBoard> {
   if (boardCache && Date.now() - boardCache.at < BOARD_CACHE_MS) return boardCache.board;
 
@@ -133,6 +140,8 @@ export async function fetchBoard(token: string): Promise<KanbanBoard> {
     pages.push(...((body['results'] as Json[]) ?? []));
     cursor = body['has_more'] ? (body['next_cursor'] as string) : undefined;
   } while (cursor);
+
+  const statuses = await statusOptions(token).catch(() => [] as string[]);
 
   const cards: KanbanCard[] = [];
   for (const page of pages) {
@@ -159,7 +168,11 @@ export async function fetchBoard(token: string): Promise<KanbanBoard> {
     });
   }
 
-  const columns = COLUMN_ORDER.map((status) => ({
+  // Notion's own status order (so a status added there gets a column), else the known one.
+  const order = statuses.length
+    ? statuses.filter((st) => st !== 'Done' && st !== 'Dropped')
+    : COLUMN_ORDER;
+  const columns = order.map((status) => ({
     status,
     cards: cards
       .filter((c) => c.status === status)
@@ -170,14 +183,18 @@ export async function fetchBoard(token: string): Promise<KanbanBoard> {
   }));
   // Statuses added later in Notion still show up, appended after the known ones.
   for (const c of cards) {
-    if (!COLUMN_ORDER.includes(c.status)) {
+    if (!order.includes(c.status)) {
       const col = columns.find((x) => x.status === c.status);
       if (col) col.cards.push(c);
       else columns.push({ status: c.status, cards: [c] });
     }
   }
 
-  const board: KanbanBoard = { columns, fetchedAt: Date.now() };
+  const board: KanbanBoard = {
+    columns,
+    fetchedAt: Date.now(),
+    ...(statuses.length ? { statuses } : {}),
+  };
   boardCache = { board, at: Date.now() };
   return board;
 }

@@ -1,6 +1,7 @@
 import {
-  KANBAN_COLUMNS,
-  KANBAN_STATUSES,
+  boardColumns,
+  boardStatuses,
+  CLAUDE_STATUS,
   type KanbanBoard,
   type KanbanCard,
   type NotionBlock,
@@ -67,6 +68,7 @@ const STATUS_TONE: Record<string, Tone> = {
   'In progress': 'blue',
   'Review requested': 'amber',
   Approved: 'green',
+  [CLAUDE_STATUS]: 'lavender',
   Done: 'teal',
   Dropped: 'neutral',
 };
@@ -265,11 +267,14 @@ function BlockLine({ block }: { block: NotionBlock }) {
 function CardPanel({
   card,
   status,
+  statuses,
   onSetStatus,
   onClose,
 }: {
   card: KanbanCard;
   status: string;
+  /** Every status Notion offers, new ones included. */
+  statuses: string[];
   onSetStatus: (status: string) => void;
   onClose: () => void;
 }) {
@@ -392,7 +397,7 @@ function CardPanel({
 
         <p className="text-ink-muted mt-5 text-[12px]">Move to</p>
         <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Task status">
-          {KANBAN_STATUSES.map((s) => (
+          {statuses.map((s) => (
             <button
               key={s}
               onClick={() => onSetStatus(s)}
@@ -576,17 +581,17 @@ export function KanbanView({ board, onBack }: { board: KanbanBoard | null; onBac
 
   const effective = useMemo(() => (c: KanbanCard) => moves[c.id] ?? c.status, [moves]);
   const everyCard = useMemo(() => (board?.columns ?? []).flatMap((c) => c.cards), [board]);
+  // Notion's own status list, so a status added there gets a column and a Move to button.
+  const statuses = useMemo(() => boardStatuses(board), [board]);
+  const statusColumns = useMemo(() => boardColumns(board), [board]);
   const projectNames = useMemo(
     () => [...new Set(everyCard.flatMap((c) => c.projects))].sort((a, b) => a.localeCompare(b)),
     [everyCard],
   );
 
   const liveCards = useMemo(
-    () =>
-      everyCard.filter((c) =>
-        KANBAN_COLUMNS.includes(effective(c) as (typeof KANBAN_COLUMNS)[number]),
-      ),
-    [everyCard, effective],
+    () => everyCard.filter((c) => statusColumns.includes(effective(c))),
+    [everyCard, effective, statusColumns],
   );
   const toneOf = (key: string): Tone =>
     groupBy === 'status'
@@ -603,8 +608,8 @@ export function KanbanView({ board, onBack }: { board: KanbanBoard | null; onBac
       .filter((c) => matchesView(c, view, now))
       .filter((c) => matchesFilters(c, filters))
       .filter((c) => matchesQuery(c, query));
-    return buildColumns(sortCards(cards, prefs.sort), groupBy, effective, liveCards);
-  }, [liveCards, effective, view, now, filters, query, groupBy, prefs.sort]);
+    return buildColumns(sortCards(cards, prefs.sort), groupBy, effective, liveCards, statusColumns);
+  }, [liveCards, effective, view, now, filters, query, groupBy, prefs.sort, statusColumns]);
   const columns = useMemo(() => {
     const hidden = prefs.hidden[groupBy];
     return allColumns.filter(
@@ -1142,6 +1147,7 @@ export function KanbanView({ board, onBack }: { board: KanbanBoard | null; onBac
         <CardPanel
           card={selected}
           status={moves[selected.id] ?? selected.status}
+          statuses={statuses}
           onSetStatus={(s) => setStatus(selected, s)}
           onClose={() => setSelectedId(null)}
         />

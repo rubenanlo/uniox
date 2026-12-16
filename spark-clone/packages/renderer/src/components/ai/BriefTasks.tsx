@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { CLAUDE_STATUS } from '@app/shared';
 import { api } from '../../lib/api';
 import { textToHtml } from '../../lib/quickReply';
 import { useBrief } from '../../state/brief';
@@ -79,19 +80,44 @@ function TaskTitle({ t }: { t: BriefTask }) {
   );
 }
 
+/** One click hands the task to Claude: its Notion status becomes "Assign to Claude". */
+function useAssignToClaude(t: BriefTask) {
+  const [assigned, setAssigned] = useState(t.status === CLAUDE_STATUS);
+  const assign = async () => {
+    if (!(await setStatus(t, CLAUDE_STATUS))) return;
+    setAssigned(true);
+    useBrief.getState().offerUndo({
+      label: 'Assigned to Claude',
+      run: () => void setStatus(t, t.status).then((ok) => ok && setAssigned(false)),
+    });
+  };
+  return { assigned, assign };
+}
+
 function UrgentRow({ t, i }: { t: BriefTask; i: number }) {
   const src = t.requestedBy
     ? `asked by ${person(t.requestedBy)}`
     : t.high && t.tone !== 'late'
       ? 'High priority'
       : undefined;
+  const { assigned, assign } = useAssignToClaude(t);
   return (
-    <BriefLi dkey={taskKey(t.id)} extra={{ label: 'Mark done in Notion', run: () => markDone(t) }}>
+    <BriefLi
+      dkey={taskKey(t.id)}
+      className={assigned ? 'mb-done' : undefined}
+      extra={{ label: 'Mark done in Notion', run: () => markDone(t) }}
+    >
       <span className="mb-num">{i + 1}</span>
       <div className="min-w-0">
         <TaskTitle t={t} />
-        <Chips t={t} src={src} />
+        <Chips t={assigned ? { ...t, status: CLAUDE_STATUS } : t} src={src} />
+        {assigned && <p className="mb-done-note">Assigned to Claude</p>}
         <div className="mb-row-btns">
+          {!assigned && (
+            <button className="mb-ghost" onClick={() => void assign()}>
+              Assign to Claude
+            </button>
+          )}
           {t.url && (
             <a className="mb-ghost" href={t.url} target="_blank" rel="noreferrer">
               Open in Notion
@@ -108,6 +134,7 @@ function UrgentRow({ t, i }: { t: BriefTask; i: number }) {
 
 function FreshRow({ t, i }: { t: BriefTask; i: number }) {
   const [taken, setTaken] = useState(false);
+  const { assigned, assign } = useAssignToClaude(t);
   const take = async () => {
     if (!(await setStatus(t, 'Not started'))) return;
     setTaken(true);
@@ -117,24 +144,32 @@ function FreshRow({ t, i }: { t: BriefTask; i: number }) {
     : t.requestedBy
       ? `from ${person(t.requestedBy)}`
       : undefined;
+  const status = assigned ? CLAUDE_STATUS : taken ? 'Not started' : t.status;
   return (
     <BriefLi
       dkey={taskKey(t.id)}
-      className={taken ? 'mb-done' : undefined}
+      className={taken || assigned ? 'mb-done' : undefined}
       extra={{ label: 'Mark done in Notion', run: () => markDone(t) }}
     >
       <span className="mb-num">{i + 1}</span>
       <div className="min-w-0">
         <TaskTitle t={t} />
-        <Chips t={taken ? { ...t, status: 'Not started' } : t} src={who} />
-        {taken ? (
+        <Chips t={{ ...t, status }} src={who} />
+        {assigned ? (
+          <p className="mb-done-note">Assigned to Claude</p>
+        ) : taken ? (
           <p className="mb-done-note">Taken: moved to Not started</p>
         ) : (
-          t.status === 'Requests' && (
-            <button className="mb-btn" onClick={() => void take()}>
-              Take it
+          <div className="mb-row-btns">
+            {t.status === 'Requests' && (
+              <button className="mb-btn" onClick={() => void take()}>
+                Take it
+              </button>
+            )}
+            <button className="mb-ghost" onClick={() => void assign()}>
+              Assign to Claude
             </button>
-          )
+          </div>
         )}
       </div>
     </BriefLi>

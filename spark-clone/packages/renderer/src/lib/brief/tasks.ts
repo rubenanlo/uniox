@@ -4,7 +4,13 @@
  * since the last brief, and tasks the team holds, grouped by project. Pure,
  * so it can be tested without Notion.
  */
-import type { Account, Address, KanbanBoard, KanbanCard } from '@app/shared';
+import {
+  CLAUDE_STATUS,
+  type Account,
+  type Address,
+  type KanbanBoard,
+  type KanbanCard,
+} from '@app/shared';
 
 const DAY = 86_400_000;
 
@@ -107,7 +113,7 @@ export function briefTasks(
     !me || !(c.assignees ?? []).length || (c.assignees ?? []).some((a) => isMe(a, me));
 
   const urgent = cards
-    .filter((c) => mine(c) && c.status !== 'Requests')
+    .filter((c) => mine(c) && c.status !== 'Requests' && c.status !== CLAUDE_STATUS)
     .map((c) => toTask(c, today))
     .filter((t) => t.tone === 'late' || t.tone === 'today' || t.tone === 'soon' || t.high)
     .sort(

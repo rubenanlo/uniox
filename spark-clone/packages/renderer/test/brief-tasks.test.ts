@@ -103,6 +103,12 @@ describe('briefTasks', () => {
     expect(t.waiting.flatMap((p) => p.tasks).some((x) => x.id === done.id)).toBe(false);
   });
 
+  it('leaves tasks already handed to Claude out of Urgent', () => {
+    const handed = card({ dueDate: '2026-12-14', status: 'Assign to Claude' });
+    const u = briefTasks(board([handed]), 'Ruben Andino', now, now - DAY, today);
+    expect(u.urgent).toEqual([]);
+  });
+
   it('counts every task as mine when the board name is unknown', () => {
     const u = briefTasks(board([anaStuck, omar]), '', now, now - DAY, today);
     expect(u.waiting).toEqual([]);
@@ -151,5 +157,25 @@ describe('nudge recipients', () => {
     const accounts = [acc('g', 'me@gmail.com'), acc('w', 'me@unsdsn.org')];
     expect(pickAccount(accounts, [{ email: 'ana@unsdsn.org' }])).toBe('w');
     expect(pickAccount(accounts, [{ email: 'x@other.org' }])).toBe('g');
+  });
+});
+
+describe('board statuses from Notion', () => {
+  it('uses Notion’s list, new statuses included, and keeps Done and Dropped off the columns', async () => {
+    const { boardColumns, boardStatuses } = await import('@app/shared');
+    const b = {
+      columns: [],
+      fetchedAt: 0,
+      statuses: ['Requests', 'Assign to Claude', 'In progress', 'Done', 'Dropped'],
+    };
+    expect(boardStatuses(b)).toContain('Assign to Claude');
+    expect(boardColumns(b)).toEqual(['Requests', 'Assign to Claude', 'In progress']);
+    expect(boardColumns(null)).toEqual([
+      'Requests',
+      'Not started',
+      'In progress',
+      'Review requested',
+      'Approved',
+    ]);
   });
 });

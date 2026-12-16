@@ -2266,6 +2266,9 @@ html[data-island='frosted'] .qr-bubble-in:has(> .qr-fold) {
   gap: 6px;
   margin-top: 9px;
 }
+.mb-row-btns .mb-btn {
+  margin-top: 0;
+}
 .mb-projs {
   margin: 6px 0 18px;
 }

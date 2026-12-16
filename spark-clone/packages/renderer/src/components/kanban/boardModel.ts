@@ -131,8 +131,12 @@ export interface Column {
 }
 
 /** Every column the grouping could show, before hiding. */
-export function columnKeys(groupBy: GroupBy, cards: KanbanCard[]): string[] {
-  if (groupBy === 'status') return [...KANBAN_COLUMNS];
+export function columnKeys(
+  groupBy: GroupBy,
+  cards: KanbanCard[],
+  statuses: readonly string[] = KANBAN_COLUMNS,
+): string[] {
+  if (groupBy === 'status') return [...statuses];
   if (groupBy === 'priority') return [...PRIORITY_ORDER, NO_PRIORITY];
   const names = [...new Set(cards.flatMap((c) => c.projects))].sort((a, b) => a.localeCompare(b));
   return [...names, NO_PROJECT];
@@ -143,6 +147,8 @@ export function buildColumns(
   groupBy: GroupBy,
   statusOf: (c: KanbanCard) => string,
   allCards: KanbanCard[] = cards,
+  /** The status columns, from Notion when known. */
+  statuses: readonly string[] = KANBAN_COLUMNS,
 ): Column[] {
   const keyOf = (c: KanbanCard): string =>
     groupBy === 'status'
@@ -152,7 +158,7 @@ export function buildColumns(
           ? c.priority[0]!
           : NO_PRIORITY
         : (c.projects[0] ?? NO_PROJECT);
-  return columnKeys(groupBy, allCards).map((key) => ({
+  return columnKeys(groupBy, allCards, statuses).map((key) => ({
     key,
     cards: cards.filter((c) => keyOf(c) === key),
   }));
