@@ -43,9 +43,11 @@ export function FileCard({
       onClick={preview}
       disabled={!ready && !onToggle}
       title={ready ? att.filename : `${att.filename} — still downloading`}
+      aria-pressed={onToggle ? !!selected : undefined}
       className={cn(
-        'qr-card group flex max-w-full items-center gap-3 py-2.5 pl-2.5 pr-3.5 text-left disabled:opacity-60',
+        'qr-card group flex max-w-full items-center gap-3 py-2.5 pl-2.5 pr-3.5 text-left transition-opacity disabled:opacity-60',
         selected && 'picked',
+        onToggle && !selected && 'opacity-55',
       )}
     >
       {isImage && ready ? (
@@ -65,16 +67,17 @@ export function FileCard({
         <span className="text-ink-muted block text-[12px]">
           {label} · {formatSize(att.size)}
           {!ready && ' · downloading'}
+          {onToggle && (selected ? ' · included' : ' · left out')}
         </span>
       </span>
       {onToggle ? (
         <span
           className={cn(
-            'ml-2 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border',
+            'ml-2 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-[1.5px]',
             selected ? 'bg-accent border-accent text-white' : 'border-ink-faint',
           )}
         >
-          {selected && <Check size={10} strokeWidth={3} />}
+          {selected && <Check size={11} strokeWidth={3} />}
         </span>
       ) : (
         ready && (

@@ -18,6 +18,8 @@ export interface KanbanCard {
   taskId: number | null;
   /** ISO created time — drives the "new since last seen" badge */
   createdTime: string;
+  /** ISO last-edited time: how long a task has sat without a change. */
+  editedTime?: string;
   /** which request pipeline the task came from, if any */
   source: KanbanSource | null;
   /** Names on the task's people properties (Assignee and the like). */
@@ -28,6 +30,11 @@ export interface KanbanBoard {
   /** column order mirrors the Notion board; Done and Dropped are excluded upstream */
   columns: { status: string; cards: KanbanCard[] }[];
   fetchedAt: number;
+  /**
+   * Every status the Notion Status property offers, in Notion's order
+   * (Done and Dropped included), so statuses added in Notion show up here.
+   */
+  statuses?: string[];
 }
 
 /** Board columns, left to right. Done/Dropped never render as columns. */
@@ -49,6 +56,22 @@ export const KANBAN_STATUSES = [
   'Done',
   'Dropped',
 ] as const;
+
+/** The status that hands a task to Claude (a quick button in the morning brief). */
+export const CLAUDE_STATUS = 'Assign to Claude';
+
+/** Statuses that take a task off the board. */
+export const KANBAN_CLOSED = ['Done', 'Dropped'] as const;
+
+/** Every status a task can be moved to: Notion's own list when the board has it. */
+export function boardStatuses(board: KanbanBoard | null | undefined): string[] {
+  return board?.statuses?.length ? board.statuses : [...KANBAN_STATUSES];
+}
+
+/** The board's columns, left to right: every status except Done and Dropped. */
+export function boardColumns(board: KanbanBoard | null | undefined): string[] {
+  return boardStatuses(board).filter((s) => !(KANBAN_CLOSED as readonly string[]).includes(s));
+}
 
 /**
  * How many cards count as "new" for the home link, sidebar dot, and badge:

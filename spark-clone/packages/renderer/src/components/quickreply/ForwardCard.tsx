@@ -1,14 +1,12 @@
 import type { Address, AttachmentMeta, MessageBodyPayload, MessageMeta, OutgoingAttachment, OutgoingDraft } from '@app/shared';
 import { Forward, Loader2 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { forwardBlock, parseAddressList, prefixedSubject, textToHtml } from '../../lib/quickReply';
+import { formatAddress } from '../../lib/addresses';
 import { cn } from '../../lib/utils';
+import { AddressField } from '../composer/Composer';
 import { FileCard } from './Cards';
-
-function formatAddress(a: Address): string {
-  return a.name ? `${a.name} <${a.email}>` : a.email;
-}
 
 /**
  * The forward, as a card inside the chat: who it goes to, a short note, and
@@ -34,17 +32,24 @@ export function ForwardCard({
 }) {
   const [to, setTo] = useState(suggestedTo ? formatAddress(suggestedTo) : '');
   const [note, setNote] = useState('');
-  const [include, setInclude] = useState<Set<string>>(() => new Set(files.filter((f) => f.localPath).map((f) => f.id)));
+  // Every file rides along unless unticked. Kept as the files left OUT, so
+  // files that load after the card opens (the body arrives a beat later) are
+  // in by default.
+  const [excluded, setExcluded] = useState<Set<string>>(() => new Set());
+  const included = (f: AttachmentMeta) => !excluded.has(f.id);
   const [busy, setBusy] = useState(false);
+  const toRef = useRef<HTMLInputElement>(null);
 
   const send = async () => {
     const recipients = parseAddressList(to);
     if (!recipients.length) return void toast('Add who to forward it to');
+    const pending = files.filter((f) => included(f) && !f.localPath);
+    if (pending.length) return void toast(`${pending[0]!.filename} is still downloading`);
     setBusy(true);
     const attachments: OutgoingAttachment[] = [];
     // Sent straight from the downloaded copy: no size cap, nothing copied as text.
     for (const f of files) {
-      if (!include.has(f.id) || !f.localPath) continue;
+      if (!included(f) || !f.localPath) continue;
       attachments.push({ filename: f.filename, contentType: f.contentType, storedPath: f.localPath, size: f.size });
     }
     const bodyPart = body ?? { html: null, text: message.snippet };
@@ -67,15 +72,20 @@ export function ForwardCard({
     <div className="qr-field rounded-[14px] p-3" onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), onCancel())}>
       <label className="mb-2 flex items-center gap-2">
         <span className="text-ink-muted w-6 text-[12px]">To</span>
-        <input
+        <AddressField
+          inputRef={toRef}
           autoFocus
           value={to}
-          onChange={(e) => setTo(e.target.value)}
+          onChange={setTo}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void send();
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+              e.preventDefault();
+              void send();
+            }
           }}
-          placeholder="name@company.com"
-          className="placeholder:text-ink-faint min-w-0 flex-1 bg-transparent text-[13px] outline-none"
+          ariaLabel="Forward to"
+          placeholder="Name or email"
+          className="placeholder:text-ink-faint w-full bg-transparent text-[13px] outline-none"
         />
       </label>
       <textarea
@@ -97,12 +107,12 @@ export function ForwardCard({
             <FileCard
               key={f.id}
               att={f}
-              selected={include.has(f.id)}
+              selected={included(f)}
               onToggle={() =>
-                setInclude((s) => {
+                setExcluded((s) => {
                   const n = new Set(s);
                   if (n.has(f.id)) n.delete(f.id);
-                  else if (f.localPath) n.add(f.id);
+                  else n.add(f.id);
                   return n;
                 })
               }

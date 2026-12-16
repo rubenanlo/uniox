@@ -2,7 +2,6 @@ import { ParticleOrb } from '../components/ParticleOrb';
 import {
   Archive,
   Bell,
-  Check,
   ChevronLeft,
   Hourglass,
   Newspaper,
@@ -18,6 +17,7 @@ import type { Address, Category, InviteInfo, MobileAccount, MobileThread } from 
 import { InviteRow } from '../components/InviteRow';
 import { ThreadRow } from '../components/ThreadRow';
 import { FOLDERS, FolderList, FolderTabs, type FolderKey } from './Folders';
+import { AccountSheet } from '../components/AccountSheet';
 import { AskSheet } from '../components/AskSheet';
 import { Avatar, Empty, Spinner, TabBar } from '../components/ui';
 import { displayName, firstName, listTime } from '../lib/format';
@@ -442,30 +442,32 @@ function InboxMain() {
           </div>
           {sentence}
           {pickOpen && (
-            <>
-              <div className="ib-catch" onClick={closePick} />
-              <AccountChecklist
-                accounts={accounts}
-                on={(id) => !cleared && on(id)}
-                all={!cleared && !accts.size}
-                newIn={newIn}
-                onAll={() => {
-                  setPerson(null);
-                  if (!cleared && !accts.size) setCleared(true);
-                  else {
-                    setCleared(false);
-                    setAccts(new Set());
-                  }
-                }}
-                onToggle={toggle}
-                onOnly={(id) => (
-                  setCleared(false),
-                  setAccts(accounts.length === 1 ? new Set() : new Set([id])),
-                  setPerson(null)
-                )}
-                onDone={closePick}
-              />
-            </>
+            <AccountSheet
+              accounts={accounts}
+              on={(id) => !cleared && on(id)}
+              all={!cleared && !accts.size}
+              newIn={newIn}
+              onAll={() => {
+                setPerson(null);
+                if (!cleared && !accts.size) setCleared(true);
+                else {
+                  setCleared(false);
+                  setAccts(new Set());
+                }
+              }}
+              onToggle={toggle}
+              onOnly={(id) => (
+                setCleared(false),
+                setAccts(accounts.length === 1 ? new Set() : new Set([id])),
+                setPerson(null)
+              )}
+              onSet={(ids) => (
+                setCleared(false),
+                setAccts(ids.length >= accounts.length ? new Set() : new Set(ids)),
+                setPerson(null)
+              )}
+              onClose={closePick}
+            />
           )}
         </div>
 
@@ -717,70 +719,3 @@ function Section({
   );
 }
 
-/** The account checklist that drops from "all accounts": untick to hide, Only to jump to one. */
-function AccountChecklist({
-  accounts,
-  on,
-  all,
-  newIn,
-  onAll,
-  onToggle,
-  onOnly,
-  onDone,
-}: {
-  accounts: MobileAccount[];
-  on: (id: string) => boolean;
-  all: boolean;
-  newIn: (id: string) => number;
-  onAll: () => void;
-  onToggle: (id: string) => void;
-  onOnly: (id: string) => void;
-  onDone: () => void;
-}) {
-  const ring = `conic-gradient(${accounts
-    .map(
-      (a, i) => `${a.color} ${(i / accounts.length) * 100}% ${((i + 1) / accounts.length) * 100}%`,
-    )
-    .join(',')})`;
-  return (
-    <div className="ib-pop glass" role="dialog" aria-label="Accounts">
-      <div className="ib-ar" style={{ ['--i' as string]: 0 }}>
-        <button className="ib-am" onClick={onAll} aria-pressed={all}>
-          <span className="ib-dot" style={{ background: ring }} />
-          <span className="tx">
-            <b>All accounts</b>
-            <span>{accounts.length} accounts</span>
-          </span>
-          <span className={`ib-ck ${all ? 'on' : ''}`}>
-            <Check size={14} strokeWidth={3} />
-          </span>
-        </button>
-      </div>
-      <div className="ib-sep" />
-      {accounts.map((a, i) => {
-        const n = newIn(a.id);
-        return (
-          <div key={a.id} className="ib-ar" style={{ ['--i' as string]: i + 1 }}>
-            <button className="ib-am" onClick={() => onToggle(a.id)} aria-pressed={on(a.id)}>
-              <span className="ib-dot" style={{ background: a.color }} />
-              <span className="tx">
-                <b>{acctName(a)}</b>
-                <span>{a.email}</span>
-              </span>
-              {n > 0 && <em>{n} new</em>}
-              <span className={`ib-ck ${on(a.id) ? 'on' : ''}`}>
-                <Check size={14} strokeWidth={3} />
-              </span>
-            </button>
-            <button className="ib-only" onClick={() => onOnly(a.id)}>
-              Only
-            </button>
-          </div>
-        );
-      })}
-      <button className="ib-done" onClick={onDone}>
-        Done
-      </button>
-    </div>
-  );
-}

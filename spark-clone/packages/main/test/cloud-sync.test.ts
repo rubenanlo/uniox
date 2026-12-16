@@ -58,7 +58,7 @@ describe('CloudSync', () => {
     const link = h.calls.find((c) => c.url.endsWith('desktop-link'))!;
     expect(link.body).toEqual({
       mode: 'link',
-      accounts: [{ clientId: 'cid', clientSecret: 'cs', refreshToken: 'rt', displayName: 'Me', color: '#112233' }],
+      accounts: [{ clientId: 'cid', clientSecret: 'cs', refreshToken: 'rt', displayName: 'Me', senderName: 'Me', color: '#112233' }],
     });
     expect(JSON.stringify(h.calls)).not.toContain('pw');
   });

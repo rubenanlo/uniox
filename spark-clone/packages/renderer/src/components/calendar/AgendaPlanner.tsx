@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { suggestGroupSlots, type AvailabilityGrid } from '../../state/availability';
+import { extendGrid, suggestGroupSlots, type AvailabilityGrid } from '../../state/availability';
 import { useCalendar } from '../../state/calendar';
 import { PeopleCalendar } from '../reading/PeopleCalendar';
 
@@ -18,9 +18,12 @@ export function AgendaPlanner() {
     if (!planner) return;
     let live = true;
     const minutes = Math.max(15, Math.round((planner.endMs - planner.startMs) / 60_000));
-    void suggestGroupSlots([], minutes).then((s) => {
-      if (live) setGrid({ for: planner.startMs, grid: s.grid });
-    });
+    void suggestGroupSlots([], minutes)
+      // A new event weeks ahead: read up to two weeks past it so it opens there.
+      .then((s) => extendGrid(s.grid, [], planner.startMs + 14 * 86_400_000))
+      .then((s) => {
+        if (live) setGrid({ for: planner.startMs, grid: s.grid });
+      });
     return () => {
       live = false;
     };

@@ -15,6 +15,7 @@ import { RollingNumber } from './RollingNumber';
 import { CARD_LAYOUT_MS, CARD_SPRING } from './ai/cardMotion';
 import { AiCardsRow } from './ai/AiCards';
 import { AiSidePanel } from './ai/AiSidePanel';
+import { MorningBrief } from './ai/MorningBrief';
 import { useTodayCards } from '../state/aiCards';
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -407,7 +408,7 @@ export function HomeView() {
   }
 
   return (
-    <div className="relative flex h-full flex-col">
+    <div className="relative flex h-full flex-col overflow-clip">
       {/* sdsn-crm Admin's halftone wave washes the top of Home behind the
           greeting, feathered out before the priority list. */}
       <HalftoneWave className="home-wave pointer-events-none absolute inset-x-0 top-0 h-[440px] w-full" />
@@ -501,6 +502,7 @@ export function HomeView() {
         <AiCardsRow onShownChange={onCardRow} />
       </div>
       <AiSidePanel />
+      <MorningBrief />
     </div>
   );
 }

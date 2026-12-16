@@ -521,8 +521,8 @@ export async function syncCalendar(db: SupabaseClient, token: string, acct: Acco
         const self = e.attendees?.find((a) => a.self);
         if (self?.responseStatus === 'declined') continue;
         const allDay = !!e.start.date;
-        const startMs = allDay ? Date.parse(`${e.start.date}T00:00:00`) : Date.parse(e.start.dateTime!);
-        const endMs = allDay ? Date.parse(`${e.end.date}T00:00:00`) : Date.parse(e.end.dateTime!);
+        const startMs = allDay ? Date.parse(`${e.start.date}T00:00:00Z`) : Date.parse(e.start.dateTime!);
+        const endMs = allDay ? Date.parse(`${e.end.date}T00:00:00Z`) : Date.parse(e.end.dateTime!);
         rows.push({
           id: `${acct.id}:${cal.id}:${e.id}`,
           user_id: acct.user_id,

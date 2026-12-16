@@ -211,6 +211,10 @@ const VIEW_ROLE: Record<string, string> = {
 };
 
 /** Threads with a not-yet-executed server move; reconcilePlacements leaves them alone. */
+/** last_error for a send cut off between handing it to SMTP and hearing back. */
+export const INTERRUPTED_SEND =
+  'Interrupted while sending. It may already have been delivered, so Uniox did not send it again.';
+
 const PENDING_THREAD_MOVES = `SELECT json_extract(payload_json, '$.threadId') FROM tasks
   WHERE status IN ('pending', 'running')
     AND type IN ('move-thread', 'snooze-thread', 'unsnooze-thread', 'set-aside-thread')`;
@@ -1837,7 +1841,8 @@ export class MailDb {
              FROM messages m, json_each(m.cc_json) j
          )
          SELECT email,
-                coalesce(max(CASE WHEN name IS NOT NULL AND name != '' THEN name END), '') AS name,
+                -- A "name" that is only an email (a@b.c <a@b.c>) is no name.
+                coalesce(max(CASE WHEN name IS NOT NULL AND name != '' AND name NOT LIKE '%@%' THEN name END), '') AS name,
                 count(*) AS uses, max(date) AS last
            FROM addrs
           WHERE email IS NOT NULL AND email LIKE '%@%'
@@ -1936,14 +1941,72 @@ export class MailDb {
     };
   }
 
+  /**
+   * Settle a claimed task. A task already marked delivered stays done: a late
+   * timeout on its post-send bookkeeping must not put it back in the queue.
+   */
   finishTask(id: number, status: Extract<TaskStatus, 'done' | 'failed' | 'pending'>, error?: string) {
-    this.stmt(`UPDATE tasks SET status = ?, last_error = ?, updated_at = ? WHERE id = ?`)
+    this.stmt(
+        `UPDATE tasks SET status = ?, last_error = ?, updated_at = ?
+         WHERE id = ? AND delivered_at IS NULL`,
+      )
       .run(status, error ?? null, Date.now(), id);
   }
 
-  /** Crash recovery: anything left 'running' from a previous run goes back to pending. */
+  /** A send task is about to hand its message to SMTP. */
+  markSendStarted(id: number) {
+    this.stmt(`UPDATE tasks SET send_started_at = ?, updated_at = ? WHERE id = ?`)
+      .run(Date.now(), Date.now(), id);
+  }
+
+  /** SMTP refused the message outright: nothing went out, so a retry is safe. */
+  clearSendStarted(id: number) {
+    this.stmt(`UPDATE tasks SET send_started_at = NULL WHERE id = ? AND delivered_at IS NULL`).run(id);
+  }
+
+  /**
+   * SMTP accepted the message. The task is done from here on, whatever happens
+   * to the Sent copy or the rest of the bookkeeping.
+   */
+  markSendDelivered(id: number) {
+    const now = Date.now();
+    this.stmt(
+        `UPDATE tasks SET delivered_at = ?, status = 'done', last_error = NULL, updated_at = ?
+         WHERE id = ?`,
+      )
+      .run(now, now, id);
+  }
+
+  /** Where a send task got to: whether SMTP was reached and whether it accepted. */
+  getTaskSendState(id: number): { sendStartedAt: number | null; deliveredAt: number | null } | null {
+    const r = this.stmt(`SELECT send_started_at, delivered_at FROM tasks WHERE id = ?`).get(id) as
+      | Row
+      | undefined;
+    if (!r) return null;
+    return { sendStartedAt: r.send_started_at ?? null, deliveredAt: r.delivered_at ?? null };
+  }
+
+  /**
+   * Crash recovery for tasks left 'running' by a previous run. Most go back to
+   * pending. A send that already reached SMTP is never replayed: if it was
+   * accepted it is done, and if the answer never came it may well have gone
+   * out, so it fails rather than risk the recipient getting it twice.
+   */
   resetRunningTasks() {
-    this.stmt(`UPDATE tasks SET status = 'pending' WHERE status = 'running'`).run();
+    const now = Date.now();
+    this.transaction(() => {
+      this.stmt(
+          `UPDATE tasks SET status = 'done', updated_at = ?
+           WHERE status = 'running' AND delivered_at IS NOT NULL`,
+        )
+        .run(now);
+      this.stmt(
+          `UPDATE tasks SET status = 'failed', last_error = ?, updated_at = ?
+           WHERE status = 'running' AND send_started_at IS NOT NULL`,
+        )
+        .run(INTERRUPTED_SEND, now);
+      this.stmt(`UPDATE tasks SET status = 'pending' WHERE status = 'running'`).run();
+    });
   }
 
   /**

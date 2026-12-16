@@ -410,6 +410,9 @@ export function AiSidePanel() {
   if (panel.kind === 'news' && cards.news) {
     return <NewsPanel news={cards.news.data} madeAt={cards.news.madeAt} />;
   }
+  if (panel.kind === 'meetings' && panel.prep) {
+    return <PrepPanel prep={panel.prep.data} madeAt={panel.prep.madeAt} />;
+  }
   if (panel.kind === 'meetings' && cards.meetings) {
     const prep = cards.meetings.data.meetings.find((m) => m.eventId === panel.eventId);
     if (prep) return <PrepPanel prep={prep} madeAt={cards.meetings.madeAt} />;

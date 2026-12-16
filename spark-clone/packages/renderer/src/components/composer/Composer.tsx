@@ -54,7 +54,7 @@ import { AssistantChip, assistantChipOwnsEscape } from './AssistantChip';
 import { AvailabilityChecking } from './AvailabilityChecking';
 import { SignaturePreview } from './SignaturePreview';
 import { TimesHoverBar } from './TimesHoverBar';
-import { formatAddresses, parseAddresses } from '../../lib/addresses';
+import { displayName, formatAddress, formatAddresses, parseAddresses } from '../../lib/addresses';
 
 /**
  * A recipients input with address autocomplete: the term being typed (after
@@ -68,6 +68,8 @@ export function AddressField({
   ariaLabel,
   placeholder,
   className,
+  autoFocus,
+  onKeyDown: onKeyDownOuter,
 }: {
   inputRef: React.RefObject<HTMLInputElement | null>;
   value: string;
@@ -75,6 +77,9 @@ export function AddressField({
   ariaLabel: string;
   placeholder?: string;
   className?: string;
+  autoFocus?: boolean;
+  /** Keys the suggestion list doesn't take (⌘↩ to send, say). */
+  onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
 }) {
   const [sugs, setSugs] = useState<Address[]>([]);
   const [active, setActive] = useState(0);
@@ -97,24 +102,28 @@ export function AddressField({
 
   const pick = (a: Address) => {
     const items = value.split(/[,;]/);
-    items[items.length - 1] = a.name ? `${a.name} <${a.email}>` : a.email;
+    items[items.length - 1] = formatAddress(a);
     onChange(`${items.map((s) => s.trim()).filter(Boolean).join(', ')}, `);
     setSugs([]);
     inputRef.current?.focus();
   };
 
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (!sugs.length) return;
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!sugs.length || e.metaKey || e.ctrlKey) return onKeyDownOuter?.(e);
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setActive((i) => (i + 1) % sugs.length);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setActive((i) => (i - 1 + sugs.length) % sugs.length);
-    } else if (e.key === 'Enter') {
+    } else if (e.key === 'Enter' || e.key === 'Tab') {
       e.preventDefault();
       pick(sugs[active]!);
-    }
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      setSugs([]);
+    } else onKeyDownOuter?.(e);
   };
 
   return (
@@ -132,6 +141,7 @@ export function AddressField({
         aria-label={ariaLabel}
         placeholder={placeholder}
         className={className}
+        autoFocus={autoFocus}
       />
       {sugs.length > 0 && (
         <div className="border-hairline bg-surface absolute top-full left-0 z-50 mt-1 max-h-64 w-full min-w-64 overflow-y-auto rounded-xl border py-1 shadow-lg">
@@ -149,8 +159,8 @@ export function AddressField({
                 i === active && 'bg-sunken',
               )}
             >
-              <span className="shrink-0 text-[12.5px] font-semibold">{a.name || a.email}</span>
-              {a.name && <span className="text-ink-faint truncate text-[11.5px]">{a.email}</span>}
+              <span className="shrink-0 text-[12.5px] font-semibold">{displayName(a) || a.email}</span>
+              {displayName(a) && <span className="text-ink-faint truncate text-[11.5px]">{a.email}</span>}
             </button>
           ))}
         </div>
@@ -333,6 +343,7 @@ export function Composer({ state, windowed = false }: { state: ComposerState; wi
   }, [editor]);
 
   // Pull the original body for the quote block on reply/forward.
+  const forwardedFrom = useRef<string | null>(null);
   useEffect(() => {
     if (!state.replyTo || restore) return;
     void api.query('message:body', { messageId: state.replyTo.id }).then((body) => {
@@ -341,9 +352,22 @@ export function Composer({ state, windowed = false }: { state: ComposerState; wi
         state.replyTo!.from?.name || state.replyTo!.from?.email || 'someone'
       } wrote:`;
       const inner = body.html ?? `<pre>${(body.text ?? '').replace(/</g, '&lt;')}</pre>`;
+      // A forward carries the email's files (removable chips) and the inline
+      // images its quoted body points at.
+      // Once per email: the effect can run twice, and a file the user removed stays removed.
+      if (state.mode === 'forward' && forwardedFrom.current !== state.replyTo!.id) {
+        forwardedFrom.current = state.replyTo!.id;
+        const stored = storedAttachments(body);
+        draftInline.current = stored.inline;
+        if (stored.files.length)
+          setAttachments((prev) => [
+            ...stored.files.filter((f) => !prev.some((p) => p.storedPath === f.storedPath)),
+            ...prev,
+          ]);
+      }
       setQuotedHtml(`<p></p><p style="color:#777">${meta}</p><blockquote>${inner}</blockquote>`);
     });
-  }, [state.replyTo, restore]);
+  }, [state.replyTo, state.mode, restore]);
 
   useEffect(() => {
     if (state.mode === 'new' && !restore) toRef.current?.focus();

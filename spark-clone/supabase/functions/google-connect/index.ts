@@ -70,7 +70,7 @@ Deno.serve(async (req) => {
     const { data: acct, error } = await db
       .from('accounts')
       .upsert(
-        { user_id: userId, email, display_name: claims.name ?? email, color: COLORS[(count ?? 0) % COLORS.length], status: 'syncing' },
+        { user_id: userId, email, display_name: claims.name ?? email, sender_name: claims.name ?? null, color: COLORS[(count ?? 0) % COLORS.length], status: 'syncing' },
         { onConflict: 'user_id,email' },
       )
       .select('id, user_id, email, history_id, calendar_synced_at')

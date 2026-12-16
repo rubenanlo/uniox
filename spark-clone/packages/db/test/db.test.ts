@@ -3,7 +3,7 @@ import Database from 'better-sqlite3';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MailDb, type MessageInsert } from '@app/db';
+import { INTERRUPTED_SEND, MailDb, type MessageInsert } from '@app/db';
 import { MIGRATIONS } from '../src/schema';
 import type { Account } from '@app/shared';
 
@@ -394,6 +394,50 @@ describe('task queue', () => {
     expect(db.claimNextTask()).toBeNull();
     db.resetRunningTasks();
     expect(db.claimNextTask()).not.toBeNull();
+  });
+
+  const sendTask = (db: MailDb) => {
+    const id = db.enqueueTask({ type: 'purge-drafts' });
+    db.claimNextTask();
+    return id;
+  };
+  const statusOf = (db: MailDb, id: number) =>
+    db.raw.prepare(`SELECT status, last_error FROM tasks WHERE id = ?`).get(id) as {
+      status: string;
+      last_error: string | null;
+    };
+
+  it('never replays a send that SMTP accepted, even after a crash', () => {
+    const db = makeDb();
+    const id = sendTask(db);
+    db.markSendStarted(id);
+    db.markSendDelivered(id);
+    expect(statusOf(db, id).status).toBe('done');
+    // A late timeout from the Sent-copy step must not reopen it.
+    db.finishTask(id, 'pending', 'task send-draft timed out');
+    expect(statusOf(db, id).status).toBe('done');
+    db.resetRunningTasks();
+    expect(db.claimNextTask()).toBeNull();
+  });
+
+  it('fails, rather than replays, a send cut off before SMTP answered', () => {
+    const db = makeDb();
+    const id = sendTask(db);
+    db.markSendStarted(id);
+    // app quit here: the row is still 'running'
+    db.resetRunningTasks();
+    expect(db.claimNextTask()).toBeNull();
+    expect(statusOf(db, id)).toEqual({ status: 'failed', last_error: INTERRUPTED_SEND });
+  });
+
+  it('retries a send that SMTP refused', () => {
+    const db = makeDb();
+    const id = sendTask(db);
+    db.markSendStarted(id);
+    db.clearSendStarted(id);
+    expect(db.getTaskSendState(id)).toEqual({ sendStartedAt: null, deliveredAt: null });
+    db.resetRunningTasks();
+    expect(db.claimNextTask()?.id).toBe(id);
   });
 });
 
@@ -1072,5 +1116,28 @@ describe('pin follows server flags', () => {
 
     db.setThreadPinned('t1', true);
     expect(db.getThreadSummary('t1')?.pinned).toBe(true);
+  });
+});
+
+describe('suggestContacts', () => {
+  it('prefers a real name over a "name" that is only the email', () => {
+    const db = makeDb();
+    setup(db);
+    db.createThread('t1', 'acc1', 'Hello');
+    // Lowercase sorts after uppercase, so max() used to pick the email-as-name.
+    db.insertMessage(
+      msg({ id: 'm1', uid: 1, messageIdHdr: '<m1@x>', from: { name: 'Grayson Fuller', email: 'grayson@org.example' } }),
+    );
+    db.insertMessage(
+      msg({
+        id: 'm2',
+        uid: 2,
+        messageIdHdr: '<m2@x>',
+        from: { name: 'alice@dev.local', email: 'alice@dev.local' },
+        to: [{ name: 'grayson@org.example', email: 'grayson@org.example' }],
+      }),
+    );
+    expect(db.suggestContacts('grayson')).toEqual([{ email: 'grayson@org.example', name: 'Grayson Fuller' }]);
+    expect(db.suggestContacts('alice')).toEqual([{ email: 'alice@dev.local', name: undefined }]);
   });
 });

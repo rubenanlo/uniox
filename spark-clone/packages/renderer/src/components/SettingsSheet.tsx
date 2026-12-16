@@ -58,6 +58,8 @@ import { ACCOUNT_SWATCHES, cn, defaultAccountColor, hueOf, initials } from '../l
 import { useAssistant } from '../state/assistant';
 import { useKanban } from '../state/kanban';
 import { newsSenderTerms } from '../lib/aiCards/text';
+import { DEFAULT_BRIEF_SETTINGS, type BriefSettings } from '../lib/brief/compose';
+import { BRIEF_SETTINGS_KEY, loadBriefSettings } from '../lib/brief/gather';
 import { loadContactZones, saveContactZones, useZonePrompt } from '../state/contactZones';
 import { normalizeSignatureHtml, signatureText } from '../lib/signature';
 import { mutatePrioritySender } from '../state/priority';
@@ -746,6 +748,64 @@ function AiCardsFields() {
             Save
           </button>
         </div>
+      </Field>
+      <BriefFields />
+    </>
+  );
+}
+
+/** What the morning brief (⌘J → Morning brief) is written for. */
+function BriefFields() {
+  const [s, setS] = useState<BriefSettings>(DEFAULT_BRIEF_SETTINGS);
+  useEffect(() => {
+    void loadBriefSettings().then(setS);
+  }, []);
+  const save = (patch: Partial<BriefSettings>) => {
+    const next = { ...s, ...patch };
+    setS(next);
+    void api.command('settings:set', { key: BRIEF_SETTINGS_KEY, value: next });
+  };
+  const zones = (() => {
+    try {
+      return Intl.supportedValuesOf('timeZone');
+    } catch {
+      return [s.timeZone];
+    }
+  })();
+  return (
+    <>
+      <Field label="Morning brief language" hint="The language the brief is written in.">
+        <input
+          value={s.language}
+          onChange={(e) => setS({ ...s, language: e.target.value })}
+          onBlur={(e) => save({ language: e.target.value.trim() || 'English' })}
+          aria-label="Morning brief language"
+          className={inputCls}
+        />
+      </Field>
+      <Field label="Your role" hint="Helps the brief judge what matters, e.g. Engineering.">
+        <input
+          value={s.role}
+          onChange={(e) => setS({ ...s, role: e.target.value })}
+          onBlur={(e) => save({ role: e.target.value.trim() })}
+          aria-label="Your role"
+          className={inputCls}
+        />
+      </Field>
+      <Field label="Home time zone" hint="Where your day starts and ends for the brief.">
+        <select
+          value={s.timeZone}
+          onChange={(e) => save({ timeZone: e.target.value })}
+          aria-label="Home time zone"
+          className={inputCls}
+        >
+          {!zones.includes(s.timeZone) && <option value={s.timeZone}>{s.timeZone}</option>}
+          {zones.map((z) => (
+            <option key={z} value={z}>
+              {z.replace(/_/g, ' ')}
+            </option>
+          ))}
+        </select>
       </Field>
     </>
   );
