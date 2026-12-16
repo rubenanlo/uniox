@@ -6,6 +6,7 @@ import {
   Forward,
   Layers,
   MessagesSquare,
+  Paperclip,
   Printer,
   Reply,
   ReplyAll,
@@ -18,7 +19,8 @@ import { api } from '../../lib/api';
 import { focusPanelLeft } from '../../lib/panels';
 import { printThread } from '../../lib/print';
 import { cn, formatFullDate, initials, senderLabel } from '../../lib/utils';
-import { useThreadMessages } from '../../state/queries';
+import { useMessageBody, useThreadMessages } from '../../state/queries';
+import { cardAttachments } from '../../lib/quickReply';
 import { useUi } from '../../state/store';
 import { Keycaps } from '../ui/Keycap';
 import { Tip } from '../ui/Tip';
@@ -175,6 +177,28 @@ function AddressList({ addrs }: { addrs: Address[] }) {
   );
 }
 
+/**
+ * Paperclip on a folded message, so its files show without opening it. The
+ * header flag can count a signature logo, so once the body is in (asking for
+ * it also starts the download) only real files count, as in the chat view.
+ */
+function CollapsedFiles({ messageId }: { messageId: string }) {
+  const body = useMessageBody(messageId);
+  const files = body ? cardAttachments(body.attachments, body.html) : null;
+  if (files && !files.length) return null;
+  const names = files?.map((f) => f.filename).join(', ');
+  return (
+    <span
+      className="text-ink-faint flex shrink-0 items-center gap-0.5 self-center text-[11px]"
+      title={names || 'Has attachments'}
+      aria-label={files ? `${files.length} ${files.length === 1 ? 'attachment' : 'attachments'}` : 'Has attachments'}
+    >
+      <Paperclip size={11} />
+      {files && files.length > 1 && files.length}
+    </span>
+  );
+}
+
 function MessageItem({
   message,
   expandedDefault,
@@ -212,6 +236,7 @@ function MessageItem({
             <span className="text-ink-faint shrink-0 text-[11px]">
               {formatFullDate(message.date)}
             </span>
+            {!expanded && message.hasAttachments && <CollapsedFiles messageId={message.id} />}
           </span>
           {expanded ? (
             <span className="text-ink-muted block truncate text-[11.5px]">
