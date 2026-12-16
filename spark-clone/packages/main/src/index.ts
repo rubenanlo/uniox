@@ -31,7 +31,6 @@ import {
   islandGlassFrost,
   ISLAND_DISPLAY_KEY,
   DEFAULT_ISLAND_DISPLAY,
-  KANBAN_STATUSES,
   NOTIFY_SOUNDS,
   parseMailto,
   type Account,
@@ -1034,7 +1033,13 @@ function registerIpc(): void {
         const { pageId, status } = args as { pageId: string; status: string };
         const token = credentials!.getNotionToken();
         if (!token) return { ok: false, error: 'Notion is not connected' };
-        if (!/^[0-9a-f-]{32,36}$/i.test(pageId) || !(KANBAN_STATUSES as readonly string[]).includes(status)) {
+        // Any status Notion offers (new ones included); Notion itself rejects unknown names.
+        if (
+          !/^[0-9a-f-]{32,36}$/i.test(pageId) ||
+          typeof status !== 'string' ||
+          !status.trim() ||
+          status.length > 100
+        ) {
           return { ok: false, error: 'invalid task or status' };
         }
         try {

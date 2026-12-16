@@ -21,6 +21,9 @@ import {
   type RawBrief,
 } from './compose';
 import { dateLine, dayShape, isMeeting, timeRange, zonedDayStart } from './shape';
+import { briefTasks, type BriefTasks } from './tasks';
+import { useKanban } from '../../state/kanban';
+import { loadBoard } from '../aiCards/generators';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -94,16 +97,32 @@ async function threadTail(
 const ref = (t: ThreadSummary) =>
   ({ type: 'thread', threadId: t.id, accountId: t.accountId }) as const;
 
-export async function makeBrief(now = Date.now()): Promise<Brief> {
+/** The Tasks section, or nothing when Notion isn't connected or the board can't load. */
+async function gatherTasks(now: number, since: number): Promise<BriefTasks | undefined> {
+  if (!useKanban.getState().configured) return undefined;
+  const board = await loadBoard().catch(() => null);
+  if (!board) return undefined;
+  const me =
+    ((await api.query('settings:get', { key: 'aiNotionAssignee' }).catch(() => '')) as string) ||
+    useUi.getState().userName ||
+    '';
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  return briefTasks(board, me, now, since, today.getTime());
+}
+
+/** `since`: when the last brief was made, for "new since yesterday" tasks. */
+export async function makeBrief(now = Date.now(), since = now - DAY): Promise<Brief> {
   const settings = await loadBriefSettings();
   const tz = settings.timeZone;
   const dayStart = zonedDayStart(now, tz);
   const mine = await myAddresses();
 
-  const [events, inbox, sent] = await Promise.all([
+  const [events, inbox, sent, tasks] = await Promise.all([
     eventsBetween(dayStart, dayStart + 2 * DAY),
     api.query('threads:list', { view: 'inbox', limit: 150, offset: 0 }),
     api.query('threads:list', { view: 'sent', limit: 60, offset: 0 }).catch(() => []),
+    gatherTasks(now, since),
   ]);
   const today = events.filter((e) => e.startMs < dayStart + DAY && e.endMs > dayStart);
   const tomorrow = events.filter((e) => e.startMs >= dayStart + DAY);
@@ -253,12 +272,13 @@ export async function makeBrief(now = Date.now()): Promise<Brief> {
     }),
     BRIEF_SYSTEM,
   );
-  return checkBrief(
+  const brief = checkBrief(
     raw,
     candidates,
     { day: dayKey(now), madeAt: now, dateLine: line, shape },
     fallbackActs(dayStart, tz),
   );
+  return tasks ? { ...brief, tasks } : brief;
 }
 
 function fallbackActs(dayStart: number, tz: string) {

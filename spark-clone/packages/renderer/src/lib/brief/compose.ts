@@ -5,6 +5,7 @@
  * real events. Pure, so it can be tested without Claude.
  */
 import type { DayKind, DayShape } from './shape';
+import type { BriefTasks } from './tasks';
 
 export interface BriefSettings {
   language: string;
@@ -63,6 +64,8 @@ export interface Brief {
   acts: { range: string; text: string }[];
   needs: BriefItem[];
   resolved: BriefItem[];
+  /** From the Sprint board, in code; absent when Notion isn't connected. */
+  tasks?: BriefTasks;
 }
 
 export const BRIEF_SYSTEM = `You write a person's morning brief: a 30-second glance at the shape of their day and the few things worth knowing, so they start oriented instead of overwhelmed.
@@ -244,4 +247,3 @@ export function withAgenda(description: string | undefined, agenda: string[]): s
   if (html) return `${desc}<p><b>${AGENDA_HEAD}</b><br>${lines.join('<br>')}</p>`;
   return `${desc ? `${desc}\n\n` : ''}${AGENDA_HEAD}\n${lines.join('\n')}`;
 }
-

@@ -10,6 +10,9 @@ import { CARD_SPRING, prefersReducedMotion } from './cardMotion';
 import { api } from '../../lib/api';
 import { DraftFold, PrepFold } from './BriefFold';
 import { BriefAgendas } from '../agenda/BriefAgendas';
+import { BriefLi, UndoToast } from './BriefDismiss';
+import { TasksSection } from './BriefTasks';
+import { isDismissed, refKey } from '../../lib/brief/dismiss';
 
 /* ───────────── Motion ───────────── */
 
@@ -124,7 +127,11 @@ function openRef(ref: BriefRef) {
     .catch(() => {});
 }
 
-const ACTION_LABEL = { reply: 'Draft the reply', prep: 'Prep the meeting', nudge: 'Nudge them' } as const;
+const ACTION_LABEL = {
+  reply: 'Draft the reply',
+  prep: 'Prep the meeting',
+  nudge: 'Nudge them',
+} as const;
 
 /* ───────────── Drawing ───────────── */
 
@@ -248,7 +255,7 @@ function Item({ it, i, buttons }: { it: BriefItem; i: number; buttons?: boolean 
   const closed = useCallback(() => setOpen(false), []);
   const action = buttons && it.action && it.action !== 'open' ? it.action : null;
   return (
-    <li data-mb-part className={open ? 'mb-on' : done ? 'mb-done' : undefined}>
+    <BriefLi dkey={refKey(it.ref)} className={open ? 'mb-on' : done ? 'mb-done' : undefined}>
       <span className="mb-num">{done ? <Check size={13} /> : i + 1}</span>
       <div className="min-w-0">
         <button className="mb-title" onClick={() => openRef(it.ref)}>
@@ -276,7 +283,7 @@ function Item({ it, i, buttons }: { it: BriefItem; i: number; buttons?: boolean 
           )
         )}
       </div>
-    </li>
+    </BriefLi>
   );
 }
 
@@ -284,14 +291,24 @@ function Items({ items, buttons }: { items: BriefItem[]; buttons?: boolean }) {
   return (
     <ol className="mb-list">
       {items.map((it, i) => (
-        <Item key={i} it={it} i={i} buttons={buttons} />
+        <Item key={refKey(it.ref)} it={it} i={i} buttons={buttons} />
       ))}
     </ol>
   );
 }
 
 function BriefBody({ brief }: { brief: Brief }) {
-  const empty = !brief.needs.length && !brief.resolved.length;
+  const t = brief.tasks;
+  // Hidden items leave the lists, and the numbers count what is left.
+  const dismissed = useBrief((s) => s.dismissed);
+  const shown = (list: BriefItem[]) =>
+    list.filter((it) => !isDismissed(dismissed, refKey(it.ref), brief.day));
+  const needs = shown(brief.needs);
+  const resolved = shown(brief.resolved);
+  const empty =
+    !needs.length &&
+    !resolved.length &&
+    !(t && (t.urgent.length || t.fresh.length || t.waiting.length));
   const root = useRef<HTMLDivElement>(null);
   // Each new brief (first open or a refresh) plays the reveal once.
   useLayoutEffect(() => {
@@ -322,17 +339,18 @@ function BriefBody({ brief }: { brief: Brief }) {
             Nothing needs you this morning.
           </p>
         )}
-        {brief.needs.length > 0 && (
+        {needs.length > 0 && (
           <>
             <h2 data-mb-part>Needs attention</h2>
-            <Items items={brief.needs} buttons />
+            <Items items={needs} buttons />
           </>
         )}
+        {t && <TasksSection tasks={t} day={brief.day} />}
         <BriefAgendas madeAt={brief.madeAt} />
-        {brief.resolved.length > 0 && (
+        {resolved.length > 0 && (
           <>
             <h2 data-mb-part>Resolved</h2>
-            <Items items={brief.resolved} />
+            <Items items={resolved} />
           </>
         )}
       </div>
@@ -361,6 +379,12 @@ function Loading() {
 
 /* ───────────── Sheet ───────────── */
 
+function editable(t: EventTarget | null): boolean {
+  return (
+    t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
+  );
+}
+
 /** The morning brief: a frosted sheet over Home, scrolling without a scrollbar. */
 export function MorningBrief() {
   const { brief, open, running, error, refresh } = useBrief();
@@ -388,7 +412,8 @@ export function MorningBrief() {
     sheet.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       // The composer (Edit ⌘E) and a draft box's own pickers and menus take their keys first.
-      if (useUi.getState().composer || document.querySelector('[data-mb-modal],[data-mb-menu]')) return;
+      if (useUi.getState().composer || document.querySelector('[data-mb-modal],[data-mb-menu]'))
+        return;
       if (e.key === 'Escape' && e.target instanceof Element && e.target.closest('[data-mb-fold]')) {
         // Esc in a draft box steps out of it; a second Esc closes the brief.
         e.preventDefault();
@@ -400,6 +425,26 @@ export function MorningBrief() {
         e.preventDefault();
         e.stopPropagation();
         close();
+      } else if (e.key === 'z' && e.metaKey && !e.shiftKey && useBrief.getState().undo) {
+        if (editable(e.target)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        useBrief.getState().undo?.run();
+        useBrief.getState().offerUndo(null);
+      } else if (
+        (e.key === 'ArrowDown' || e.key === 'ArrowUp') &&
+        !e.metaKey &&
+        !editable(e.target)
+      ) {
+        // ↑↓ walk the items; ⌫ on one hides it for today.
+        const all = [...(sheet.current?.querySelectorAll<HTMLElement>('[data-mb-item]') ?? [])];
+        if (!all.length) return;
+        e.preventDefault();
+        const at = all.indexOf(document.activeElement as HTMLElement);
+        const next =
+          e.key === 'ArrowDown' ? all[Math.min(all.length - 1, at + 1)] : all[Math.max(0, at - 1)];
+        next?.focus();
+        next?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       } else if (e.key === 'r' && e.metaKey && !e.shiftKey) {
         e.preventDefault();
         e.stopPropagation();
@@ -453,6 +498,7 @@ export function MorningBrief() {
           <Loading />
         )}
       </div>
+      <UndoToast />
     </aside>
   );
 }
