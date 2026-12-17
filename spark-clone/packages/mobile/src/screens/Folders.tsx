@@ -54,22 +54,24 @@ export function FolderTabs({ on, count }: { on: FolderKey | 'inbox'; count?: num
   ];
   return (
     <nav className="ftabs" ref={ref} aria-label="Folders">
-      {tabs.map(({ key, label }) => {
-        const n = key === 'inbox' ? inbox : key === on ? count : undefined;
-        return (
-          <button
-            key={key}
-            className={key === on ? 'on' : ''}
-            aria-current={key === on ? 'page' : undefined}
-            onClick={() =>
-              key !== on && go(key === 'inbox' ? 'inbox' : `inbox?folder=${key}`, true)
-            }
-          >
-            {label}
-            {!!n && <span className="n">{n}</span>}
-          </button>
-        );
-      })}
+      <div className="ftabs-row">
+        {tabs.map(({ key, label }) => {
+          const n = key === 'inbox' ? inbox : key === on ? count : undefined;
+          return (
+            <button
+              key={key}
+              className={key === on ? 'on' : ''}
+              aria-current={key === on ? 'page' : undefined}
+              onClick={() =>
+                key !== on && go(key === 'inbox' ? 'inbox' : `inbox?folder=${key}`, true)
+              }
+            >
+              {label}
+              {!!n && <span className="n">{n}</span>}
+            </button>
+          );
+        })}
+      </div>
     </nav>
   );
 }

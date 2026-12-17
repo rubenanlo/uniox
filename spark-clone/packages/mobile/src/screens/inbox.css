@@ -118,11 +118,14 @@
    still vertically (no bounce on .screen; pan-x here) but slides sideways. The
    pull-to-refresh spinner opens below it. The faces row sticks under it. */
 :root { --ftabs-h: 52px; }
-.ftabs { position: sticky; top: 0; z-index: 5; display: flex; gap: 22px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-y: none; touch-action: pan-x; scrollbar-width: none;
-  height: var(--ftabs-h); box-sizing: border-box; padding: 12px 24px 0; background: var(--app);
-  -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); border-bottom: 1px solid var(--hair); }
-.ftabs::-webkit-scrollbar { display: none; }
-.ftabs { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 28px), transparent); }
+.ftabs { position: sticky; top: 0; z-index: 5; height: var(--ftabs-h); box-sizing: border-box; touch-action: pan-x;
+  background: var(--app); border-bottom: 1px solid var(--hair); }
+/* The edge fade lives on the inner row only, so the bar's own background stays
+   solid edge to edge and scrolled mail never shows at its sides. */
+.ftabs-row { display: flex; gap: 22px; height: 100%; box-sizing: border-box; padding: 12px 24px 0;
+  overflow-x: auto; overflow-y: hidden; overscroll-behavior-y: none; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 28px), transparent); }
+.ftabs-row::-webkit-scrollbar { display: none; }
 .ftabs button { position: relative; flex: none; padding: 8px 0 11px; font-size: 16px; color: var(--muted); white-space: nowrap; }
 .ftabs button .n { margin-left: 5px; font-size: 14px; color: var(--muted); font-weight: 400; }
 .ftabs button.on { color: var(--ink); font-weight: 600; }
