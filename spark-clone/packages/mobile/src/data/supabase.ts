@@ -304,7 +304,14 @@ export function supabaseApi(url: string, anonKey: string): UnioxApi {
           apikey: anonKey,
           Authorization: `Bearer ${data.session?.access_token ?? anonKey}`,
         },
-        body: JSON.stringify({ action: 'attachment', messageId, attachmentId: att.id }),
+        body: JSON.stringify({
+          action: 'attachment',
+          messageId,
+          attachmentId: att.id,
+          // The id goes stale after a re-sync; the name and size let the server find the file anyway.
+          filename: att.filename,
+          size: att.size,
+        }),
       });
       if (!res.ok) {
         const detail = await res.json().catch(() => null);
