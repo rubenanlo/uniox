@@ -139,6 +139,8 @@ export interface AssistantTurn {
 }
 
 export type NotifyMode = 'all' | 'priority';
+/** What one account pushes: every email, Priority senders only, or nothing. */
+export type NotifyLevel = NotifyMode | 'off';
 export type ThemeMode = 'light' | 'dark' | 'auto';
 export type ThreadLayout = 'cards' | 'chat';
 
@@ -153,6 +155,10 @@ export interface SharedSettings {
   threadLayout: ThreadLayout;
   pushEnabled: boolean;
   notifyMode: NotifyMode;
+  /** Push new calendar invites whatever notifyMode says. */
+  notifyInvites: boolean;
+  /** Level per account id; an account without one follows notifyMode. */
+  notifyLevels: Record<string, NotifyLevel>;
   aiFirstRead: boolean;
   signatures: Record<string, string>;
 }
@@ -165,6 +171,8 @@ export const DEFAULT_SETTINGS: SharedSettings = {
   threadLayout: 'chat',
   pushEnabled: true,
   notifyMode: 'priority',
+  notifyInvites: true,
+  notifyLevels: {},
   aiFirstRead: true,
   signatures: {},
 };
