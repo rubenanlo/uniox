@@ -19,6 +19,12 @@
   --top-clear: calc(var(--safe-top) + min(var(--safe-top), 36px));
   color-scheme: light;
 }
+/* Installed on the Home Screen, iOS can start the page right under the status
+   bar with no inset (safe-top 0) and still blur the top of the page. Keep a
+   solid band of at least 32px there, so the first line is always clear. */
+@media (display-mode: standalone) {
+  :root { --top-clear: max(32px, calc(var(--safe-top) + min(var(--safe-top), 36px))); }
+}
 :root.dark {
   --app: #141416; --surface: #1e1e21; --paper: #232326; --sunken: #101012;
   --ink: #e8e8ec; --muted: #9b9ba4; --faint: #64646d; --hair: #2c2c31;
