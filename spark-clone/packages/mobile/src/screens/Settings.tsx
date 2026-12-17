@@ -1,5 +1,6 @@
 import {
   Bell,
+  CalendarDays,
   ChevronLeft,
   ChevronRight,
   KeyRound,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { AiKeyStatus } from '../data/api';
+import type { NotifyLevel } from '../data/types';
 import { Toggle } from '../components/ui';
 import { enablePush, isStandalone } from '../lib/push';
 import { back, go, useRoute } from '../lib/router';
@@ -25,39 +27,17 @@ export function Settings() {
   if (sub === 'appearance') return <Appearance />;
   if (sub === 'signatures') return <Signatures />;
   if (sub === 'ai-key') return <AiKey />;
+  if (sub === 'notifications') return <Notifications />;
   return <SettingsHome />;
 }
 
 function SettingsHome() {
-  const { accounts, settings, saveSettings, api, showToast, me } = useStore();
+  const { accounts, settings, saveSettings, api, me } = useStore();
   const [aiKey] = useAiKey();
   const now = useNow();
-  const [pushBusy, setPushBusy] = useState(false);
   const palettes = [settings.palette, settings.paletteDark].map(
     (p) => p[0]!.toUpperCase() + p.slice(1),
   );
-
-  const togglePush = async (on: boolean) => {
-    if (!on) return void saveSettings({ pushEnabled: false });
-    setPushBusy(true);
-    try {
-      const r = await enablePush(api);
-      if (r === 'enabled') await saveSettings({ pushEnabled: true });
-      else
-        showToast({
-          text:
-            r === 'install'
-              ? 'Add Uniox to your Home Screen first (Share → Add to Home Screen)'
-              : r === 'denied'
-                ? 'Notifications are blocked in iPhone Settings'
-                : 'Push is not set up on the server yet',
-        });
-    } catch (e) {
-      showToast({ text: (e as Error).message });
-    } finally {
-      setPushBusy(false);
-    }
-  };
 
   return (
     <div className="screen no-tabs settings-bg">
@@ -144,53 +124,15 @@ function SettingsHome() {
 
       <div className="glabel">Notifications</div>
       <div className="group">
-        <div className="gi">
+        <button className="gi" onClick={() => go('settings/notifications')}>
           <span className="sq" style={{ background: '#ff3b30' }}>
             <Bell size={17} />
           </span>
-          Push notifications
-          <Toggle
-            on={settings.pushEnabled && !pushBusy}
-            onChange={(v) => void togglePush(v)}
-            label="Push notifications"
-          />
-        </div>
-        <div className="gi" style={{ display: 'block', padding: '10px 16px 12px 58px' }}>
-          <div className="seg">
-            <button
-              className={settings.notifyMode === 'all' ? 'on' : ''}
-              onClick={() => void saveSettings({ notifyMode: 'all' })}
-            >
-              All mail
-            </button>
-            <button
-              className={settings.notifyMode === 'priority' ? 'on' : ''}
-              onClick={() => void saveSettings({ notifyMode: 'priority' })}
-            >
-              Priority only
-            </button>
-          </div>
-          <div className="muted" style={{ fontSize: 12.5, marginTop: 6 }}>
-            {settings.notifyMode === 'all'
-              ? 'Every new email except newsletters and promotions.'
-              : 'Only mail from people you write to and colleagues.'}
-          </div>
-        </div>
-        {!isStandalone() && (
-          <div
-            className="gi"
-            style={{
-              fontSize: 13.5,
-              color: 'var(--muted)',
-              alignItems: 'flex-start',
-              padding: '12px 16px',
-            }}
-          >
-            <Share size={18} style={{ flex: 'none', marginTop: 1 }} />
-            On iPhone, notifications need Uniox on your Home Screen: tap Share in Safari, then Add
-            to Home Screen.
-          </div>
-        )}
+          Notifications
+          <span className="v">
+            {notifySummary(settings, accounts.map((a) => a.id))} <ChevronRight size={16} />
+          </span>
+        </button>
       </div>
 
       <div className="glabel">AI</div>
@@ -383,6 +325,153 @@ function SubNav({ title }: { title: string }) {
         {title}
       </b>
       <span />
+    </div>
+  );
+}
+
+/** "Off", "All on" or "3 of 5 on" for the Settings row. */
+function notifySummary(
+  settings: { pushEnabled: boolean; notifyMode: NotifyLevel; notifyLevels: Record<string, NotifyLevel> },
+  ids: string[],
+): string {
+  if (!settings.pushEnabled) return 'Off';
+  const on = ids.filter((id) => (settings.notifyLevels[id] ?? settings.notifyMode) !== 'off').length;
+  return on === ids.length ? 'On' : `${on} of ${ids.length} accounts`;
+}
+
+const LEVELS: { level: NotifyLevel; label: string }[] = [
+  { level: 'all', label: 'All' },
+  { level: 'priority', label: 'Priority' },
+  { level: 'off', label: 'Off' },
+];
+
+/** Settings › Notifications: push on/off, invites, and a level for each account. */
+function Notifications() {
+  const { accounts, settings, saveSettings, api, showToast } = useStore();
+  const [pushBusy, setPushBusy] = useState(false);
+  const levelOf = (id: string): NotifyLevel => settings.notifyLevels[id] ?? settings.notifyMode;
+  const off = accounts.filter((a) => levelOf(a.id) === 'off').length;
+
+  const togglePush = async (on: boolean) => {
+    if (!on) return void saveSettings({ pushEnabled: false });
+    setPushBusy(true);
+    try {
+      const r = await enablePush(api);
+      if (r === 'enabled') await saveSettings({ pushEnabled: true });
+      else
+        showToast({
+          text:
+            r === 'install'
+              ? 'Add Uniox to your Home Screen first (Share → Add to Home Screen)'
+              : r === 'denied'
+                ? 'Notifications are blocked in iPhone Settings'
+                : 'Push is not set up on the server yet',
+        });
+    } catch (e) {
+      showToast({ text: (e as Error).message });
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const setLevel = (id: string, level: NotifyLevel) =>
+    void saveSettings({ notifyLevels: { ...settings.notifyLevels, [id]: level } });
+
+  return (
+    <div className="screen no-tabs settings-bg">
+      <SubNav title="Notifications" />
+      <div className="glabel">Push</div>
+      <div className="group">
+        <div className="gi">
+          <span className="sq" style={{ background: '#ff3b30' }}>
+            <Bell size={17} />
+          </span>
+          <span className="grow">Push notifications</span>
+          <Toggle
+            on={settings.pushEnabled && !pushBusy}
+            onChange={(v) => void togglePush(v)}
+            label="Push notifications"
+          />
+        </div>
+        <div className="gi">
+          <span className="sq" style={{ background: 'var(--accent)' }}>
+            <CalendarDays size={17} />
+          </span>
+          <div className="grow">
+            <div>Calendar invites</div>
+            <div className="muted" style={{ fontSize: 12.5 }}>
+              From accounts that are not Off
+            </div>
+          </div>
+          <Toggle
+            on={settings.notifyInvites}
+            onChange={(v) => void saveSettings({ notifyInvites: v })}
+            label="Calendar invites"
+          />
+        </div>
+        {!isStandalone() && (
+          <div
+            className="gi"
+            style={{
+              fontSize: 13.5,
+              color: 'var(--muted)',
+              alignItems: 'flex-start',
+              padding: '12px 16px',
+            }}
+          >
+            <Share size={18} style={{ flex: 'none', marginTop: 1 }} />
+            On iPhone, notifications need Uniox on your Home Screen: tap Share in Safari, then Add
+            to Home Screen.
+          </div>
+        )}
+      </div>
+
+      <div className="glabel">Each account</div>
+      <div className="group" style={{ opacity: settings.pushEnabled ? 1 : 0.5 }}>
+        {accounts.map((a) => (
+          <div key={a.id} className="gi" style={{ minHeight: 58 }}>
+            <span
+              className="sq"
+              style={{ background: a.color, fontWeight: 700, fontSize: 13 }}
+              aria-hidden="true"
+            >
+              {(a.displayName || a.email)[0]!.toUpperCase()}
+            </span>
+            <div className="grow">
+              <div className="ellipsis" style={{ fontSize: 15.5 }}>
+                {a.displayName || a.email}
+              </div>
+              <div className="muted ellipsis" style={{ fontSize: 12.5 }}>
+                {a.email}
+              </div>
+            </div>
+            <div
+              className="seg"
+              role="radiogroup"
+              aria-label={`Notifications for ${a.email}`}
+              style={{ width: 168, flex: 'none', fontSize: 13 }}
+            >
+              {LEVELS.map(({ level, label }) => (
+                <button
+                  key={level}
+                  role="radio"
+                  aria-checked={levelOf(a.id) === level}
+                  className={levelOf(a.id) === level ? 'on' : ''}
+                  style={{ padding: '7px 0' }}
+                  onClick={() => setLevel(a.id, level)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="muted" style={{ fontSize: 12.5, lineHeight: 1.4, padding: '8px 32px 24px' }}>
+        All: every new email except newsletters and promotions. Priority: people you write to and
+        colleagues. Off: no notifications, mail still syncs.
+        {off > 0 && ` ${off} account${off > 1 ? 's are' : ' is'} off.`}
+      </div>
     </div>
   );
 }

@@ -443,7 +443,7 @@ type NotifySettings = {
   pushEnabled?: boolean;
   notifyMode?: 'all' | 'priority';
   notifyInvites?: boolean;
-  notifyMutedAccounts?: string[];
+  notifyLevels?: Record<string, 'all' | 'priority' | 'off'>;
   timeZone?: string;
 };
 
@@ -451,9 +451,11 @@ async function notify(db: SupabaseClient, acct: AccountRow, items: { thread: Thr
   const { data } = await db.from('settings').select('data').eq('user_id', acct.user_id).maybeSingle();
   const s = (data?.data ?? {}) as NotifySettings;
   if (s.pushEnabled === false) return;
-  // Accounts switched off in Settings > Notifications (e.g. work mail on holiday).
-  if (Array.isArray(s.notifyMutedAccounts) && s.notifyMutedAccounts.includes(acct.id)) return;
-  const mode = s.notifyMode ?? 'priority';
+  // Settings > Notifications sets a level per account (Off for work mail on holiday);
+  // accounts without one follow the overall mode.
+  const level = s.notifyLevels?.[acct.id] ?? s.notifyMode ?? 'priority';
+  if (level === 'off') return;
+  const mode = level;
   const invites = s.notifyInvites !== false;
   for (const { thread, msg } of items) {
     const invite = msg.calendar ? parseIcs(msg.calendar) : null;
