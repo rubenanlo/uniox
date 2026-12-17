@@ -915,7 +915,7 @@ function ConversationE({
     if (!el || !box || messages.length < 2) return;
     const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top;
     // Only jump when the newest message starts below the first screen.
-    if (top > box.clientHeight * 0.55) box.scrollTop += top - 90;
+    if (top > box.clientHeight * 0.55) box.scrollTop += top - 8;
   }, [lastId]); // eslint-disable-line react-hooks/exhaustive-deps
   let gist: ReactNode = ai?.summary ?? null;
   if (ai?.summary && first && ai.summary.startsWith(first))

@@ -419,6 +419,9 @@ function InboxMain() {
   return (
     <>
       <div className="screen" ref={screenRef}>
+        {/* Tabs first, so pulling to refresh opens the spinner below them
+            and the tabs stay put. */}
+        <FolderTabs on="inbox" />
         <div className="ib-ptr" style={{ height: pull }} aria-hidden={!pull}>
           {refreshing ? (
             <Spinner />
@@ -426,7 +429,6 @@ function InboxMain() {
             <RefreshCw size={17} style={{ transform: `rotate(${pull * 5}deg)` }} />
           )}
         </div>
-        <FolderTabs on="inbox" />
         <div className="ib-head">
           <div className="ib-top">
             <div className="eyebrow">
@@ -475,9 +477,7 @@ function InboxMain() {
 
         {people.length > 0 && (
           <>
-            {/* Sticky people row: pins just under the status-bar band, which
-                .ib-cap fills with solid app colour so nothing blurs behind it. */}
-            <div className="ib-cap" aria-hidden />
+            {/* Sticky people row: pins just under the folder tabs. */}
             <div className="ib-pin">
             <div className="ib-faces">
               {people.map((p) => {

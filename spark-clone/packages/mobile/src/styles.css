@@ -13,9 +13,10 @@
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   /* iOS blurs page content in a band under the status bar (scroll edge
-     effect). Screens start below that band so nothing at rest looks blurred.
-     The extra only applies when there is a status-bar inset (phones). */
-  --top-clear: calc(var(--safe-top) + min(var(--safe-top), 28px));
+     effect). Every screen's scroll area starts below that band, so content
+     never enters it, at rest or scrolled. The extra only applies when there
+     is a status-bar inset (phones). */
+  --top-clear: calc(var(--safe-top) + min(var(--safe-top), 36px));
   color-scheme: light;
 }
 :root.dark {
@@ -145,8 +146,15 @@ input, textarea { font: inherit; color: inherit; background: none; border: 0; ou
 a { color: var(--accent); text-decoration: none; }
 
 .app { position: relative; height: 100%; overflow: hidden; background: var(--app); }
-.screen { position: absolute; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
-  padding-top: var(--top-clear); padding-bottom: calc(110px + var(--safe-bottom)); }
+.app:has(> .settings-bg) { background: var(--sunken); }
+.dark .app:has(> .settings-bg) { background: var(--app); }
+/* The scroll area itself starts below the status-bar band (a top margin, not
+   padding), so scrolled content is clipped there instead of sliding under the
+   status bar and blurring. No rubber-band in either direction: the pull to
+   refresh is drawn by usePullRefresh, so the native bounce isn't needed, and
+   it was dragging sticky bars (Inbox folder tabs) around. */
+.screen { position: absolute; inset: 0; top: var(--top-clear); overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  overscroll-behavior: none; padding-bottom: calc(110px + var(--safe-bottom)); }
 .screen.no-tabs { padding-bottom: calc(24px + var(--safe-bottom)); }
 .wash { position: fixed; inset: 0; pointer-events: none;
   background:

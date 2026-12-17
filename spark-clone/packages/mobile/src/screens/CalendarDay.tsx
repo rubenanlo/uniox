@@ -548,7 +548,7 @@ function Needs({
 }) {
   if (!pending.length) return null;
   return (
-    <div ref={innerRef} style={{ scrollMarginTop: 'calc(var(--top-clear) + 8px)' }}>
+    <div ref={innerRef} style={{ scrollMarginTop: 8 }}>
       <button className="cal-need-h" aria-expanded={open} onClick={() => setOpen(!open)}>
         <h2>
           Needs your answer <span>{pending.length}</span>
