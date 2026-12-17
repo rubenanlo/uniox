@@ -116,6 +116,36 @@ describe('briefTasks', () => {
   });
 });
 
+describe('who holds a task (Owner, then Responsible, then nobody)', () => {
+  const ME = 'Ruben Andino';
+  it('keeps a Responsible-only task out of Urgent and under the team, named by Responsible', () => {
+    const ana = card({
+      assignees: [],
+      responsible: ['Ana'],
+      dueDate: '2026-12-15',
+      projects: ['Meetings'],
+    });
+    const nobody = card({ assignees: [], responsible: [], dueDate: '2026-12-15' });
+    const both = card({ assignees: [ME], responsible: ['Ana'], dueDate: '2026-12-16' });
+    const t = briefTasks(board([ana, nobody, both]), ME, now, now, today);
+    expect(t.urgent.map((x) => x.id)).toEqual([nobody.id, both.id]);
+    expect(t.urgent.find((x) => x.id === both.id)!.assignees).toEqual([ME]);
+    expect(t.waiting).toHaveLength(1);
+    expect(t.waiting[0]).toMatchObject({ project: 'Meetings', people: ['Ana'] });
+    expect(t.waiting[0]!.tasks.map((x) => x.id)).toEqual([ana.id]);
+  });
+
+  it('shows the Responsible name on a new task', () => {
+    const fresh = card({
+      assignees: [],
+      responsible: ['Tara Lee'],
+      createdTime: new Date(now - 3_600_000).toISOString(),
+    });
+    const t = briefTasks(board([fresh]), ME, now, now - DAY, today);
+    expect(t.fresh[0]!.assignees).toEqual(['Tara Lee']);
+  });
+});
+
 describe('nameList', () => {
   it('joins first names', () => {
     expect(nameList(['Ana Lopez'])).toBe('Ana');

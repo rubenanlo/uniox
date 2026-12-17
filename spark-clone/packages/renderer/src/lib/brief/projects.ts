@@ -26,9 +26,11 @@ export interface ProjectLine {
   /** "Updated 2026-12-16 17:43 Europe/Paris", as the routine wrote it. */
   updated: string | null;
   story: DebriefPart[][];
+  /** Claude status's "Waiting for you" bullets, as the routine wrote them. */
+  waitingForYou: DebriefPart[][];
   /** Linked tasks still open on the board, by id without dashes. */
   tasks: Record<string, BriefTask>;
-  /** Review requested, or theirs and late, due soon or High. */
+  /** Review requested or Claude needs you, or theirs and late, due soon or High. */
   needsYou: BriefTask[];
   /** Held by someone else and stale. */
   followUp: BriefTask[];
@@ -42,6 +44,8 @@ export const bare = (id: string) => id.replace(/-/g, '').toLowerCase();
 
 const HEALTH_RANK: Record<Health, number> = { risk: 0, soon: 1, ok: 2 };
 const SOON: (string | null)[] = ['late', 'today', 'soon'];
+/** Statuses that mean someone (a reviewer's ask, or Claude) is waiting on the person. */
+const WAITS_ON_YOU = new Set(['Review requested', 'Claude needs you']);
 
 export function projectLines(
   projects: ProjectDebrief[],
@@ -59,7 +63,7 @@ export function projectLines(
       (tasks[bare(c.id)] = { ...toTask(c, today), mine: mine(c) });
     own.forEach(add);
     // A linked task on another project's board still gets its actions.
-    for (const part of p.story.flat()) {
+    for (const part of [...p.story, ...(p.waitingForYou ?? [])].flat()) {
       if (!part.taskId || tasks[bare(part.taskId)]) continue;
       const c = cards.find((x) => bare(x.id) === bare(part.taskId!));
       if (c) add(c);
@@ -69,8 +73,7 @@ export function projectLines(
       .filter((c) => c.status !== CLAUDE_STATUS && c.status !== 'Requests')
       .map((c) => ({ c, t: toTask(c, today) }))
       .filter(
-        ({ c, t }) =>
-          c.status === 'Review requested' || (mine(c) && (SOON.includes(t.tone) || t.high)),
+        ({ c, t }) => WAITS_ON_YOU.has(c.status) || (mine(c) && (SOON.includes(t.tone) || t.high)),
       )
       .map(({ c, t }) => ({ ...t, mine: mine(c) }))
       .slice(0, 4);
@@ -130,6 +133,7 @@ export function projectLines(
       sentence,
       updated: p.updated,
       story: p.story,
+      waitingForYou: p.waitingForYou ?? [],
       tasks,
       needsYou,
       followUp,

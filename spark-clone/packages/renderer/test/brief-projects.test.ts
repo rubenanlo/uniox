@@ -109,4 +109,39 @@ describe('projectLines', () => {
     );
     expect(Object.keys(line!.tasks)).toEqual([bare(other.id)]);
   });
+
+  it('follows up with Responsible names, not Urgent; nothing set stays mine; Owner wins', () => {
+    const ana = card({
+      assignees: [],
+      responsible: ['Ana'],
+      editedTime: new Date(now - 5 * DAY).toISOString(),
+    });
+    const nobody = card({ assignees: [], dueDate: '2026-12-16' });
+    const both = card({ assignees: [ME], responsible: ['Ana'], priority: ['High'] });
+    const [line] = projectLines([project({})], board([ana, nobody, both]), ME, now, today);
+    expect(line!.needsYou.map((t) => t.id)).toEqual([nobody.id, both.id]);
+    expect(line!.followUp.map((t) => t.id)).toEqual([ana.id]);
+    expect(line!.health).toBe('soon');
+    expect(line!.sentence).toBe('needs a nudge: 2 for you, 1 to follow up with Ana.');
+  });
+
+  it('treats Claude needs you like Review requested', () => {
+    const waiting = card({ status: 'Claude needs you', assignees: [], responsible: ['Ana'] });
+    const [line] = projectLines([project({})], board([waiting]), ME, now, today);
+    expect(line!.needsYou.map((t) => t.id)).toEqual([waiting.id]);
+    expect(line!.followUp).toEqual([]);
+  });
+
+  it('carries the Waiting for you bullets and gives their tasks actions', () => {
+    const t = card({});
+    const [line] = projectLines(
+      [project({ waitingForYou: [[{ text: t.title, taskId: t.id }]] })],
+      board([t]),
+      ME,
+      now,
+      today,
+    );
+    expect(line!.waitingForYou).toHaveLength(1);
+    expect(line!.tasks[bare(t.id)]).toBeTruthy();
+  });
 });

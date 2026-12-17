@@ -2560,6 +2560,16 @@ html[data-island='frosted'] .qr-bubble-in:has(> .qr-fold) {
   border-radius: 50%;
   background: var(--mb-grey);
 }
+.mb-pl-story > li.mb-pl-sub {
+  margin-left: 14px;
+  padding-top: 0;
+  padding-bottom: 2px;
+}
+.mb-pl-story > li.mb-pl-sub::before {
+  top: 10px;
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--mb-grey);
+}
 .mb-pl-none {
   font-size: 12.5px;
   color: var(--mb-grey);
