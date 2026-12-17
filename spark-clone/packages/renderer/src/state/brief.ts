@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { api } from '../lib/api';
 import { dayKey } from '../lib/aiCards/util';
-import type { Brief } from '../lib/brief/compose';
+import { BRIEF_VERSION, type Brief } from '../lib/brief/compose';
 import { makeBrief } from '../lib/brief/gather';
 import { prune, readDismissed, type DismissMode, type Dismissed } from '../lib/brief/dismiss';
 import type { BriefTasks } from '../lib/brief/tasks';
@@ -45,7 +45,8 @@ async function loadSaved(): Promise<Brief | null> {
   const saved = (await api
     .query('settings:get', { key: SETTING })
     .catch(() => null)) as Brief | null;
-  return saved?.day === dayKey() ? saved : null;
+  // One saved by an earlier build may lack fields this one draws: make it again.
+  return saved?.day === dayKey() && saved.version === BRIEF_VERSION ? saved : null;
 }
 
 function saveDismissed(map: Dismissed) {

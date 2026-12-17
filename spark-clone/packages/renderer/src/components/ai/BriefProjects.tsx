@@ -227,11 +227,11 @@ function ProjectBody({ p }: { p: ProjectLine }) {
     );
   }, []);
   // A task picked in a lane opens there, not under the story line too.
-  const inLanes = new Set([...p.needsYou, ...p.followUp].map((t) => bare(t.id)));
+  const inLanes = new Set([...(p.needsYou ?? []), ...(p.followUp ?? [])].map((t) => bare(t.id)));
   // …and one picked in the story opens there, not again under "Waiting for you".
   const inStory = new Set([
     ...inLanes,
-    ...p.story.flat().flatMap((x) => (x.taskId ? [bare(x.taskId)] : [])),
+    ...(p.story ?? []).flat().flatMap((x) => (x.taskId ? [bare(x.taskId)] : [])),
   ]);
   return (
     <div ref={box} className="mb-pl-body">
@@ -247,7 +247,7 @@ function ProjectBody({ p }: { p: ProjectLine }) {
       ) : (
         <p className="mb-pl-none">No Daily brief on the page yet.</p>
       )}
-      {p.waitingForYou.length > 0 && (
+      {(p.waitingForYou?.length ?? 0) > 0 && (
         <div className="mb-pl-lane">
           <div className="mb-tg">
             Waiting for you <span>· from Claude status</span>

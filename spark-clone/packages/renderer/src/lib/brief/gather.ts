@@ -13,6 +13,7 @@ import { askJson, dayKey, keywords, messageText, myAddresses, personName } from 
 import {
   briefPrompt,
   BRIEF_SYSTEM,
+  BRIEF_VERSION,
   checkBrief,
   DEFAULT_BRIEF_SETTINGS,
   type Brief,
@@ -288,7 +289,7 @@ export async function makeBrief(now = Date.now(), since = now - DAY): Promise<Br
   const brief = checkBrief(
     raw,
     candidates,
-    { day: dayKey(now), madeAt: now, dateLine: line, shape },
+    { version: BRIEF_VERSION, day: dayKey(now), madeAt: now, dateLine: line, shape },
     fallbackActs(dayStart, tz),
   );
   return { ...brief, ...notion };
