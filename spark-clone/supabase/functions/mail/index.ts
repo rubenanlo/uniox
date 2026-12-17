@@ -10,7 +10,7 @@ type Body =
   | { action: 'pin'; threadId: string; pinned: boolean }
   | { action: 'snooze'; threadId: string; until: number }
   | { action: 'send'; accountId: string; to: Addr[]; cc: Addr[]; bcc?: Addr[]; subject: string; body: string; html?: string; threadId?: string; inReplyToMessageId?: string; attachments?: OutFile[]; gmailDraftId?: string }
-  | { action: 'attachment'; messageId: string; attachmentId: string }
+  | { action: 'attachment'; messageId: string; attachmentId: string; filename?: string; size?: number }
   | { action: 'rsvp'; eventId: string; answer: 'accepted' | 'tentative' | 'declined' }
   | { action: 'propose'; eventId: string; startMs: number; endMs: number; note?: string; label?: string }
   | { action: 'freebusy'; accountId: string; emails: string[]; fromMs: number; toMs: number }
@@ -181,13 +181,31 @@ Deno.serve(async (req) => {
           .eq('user_id', userId)
           .single();
         if (!m) throw new Error('message not found');
-        const att = ((m.attachments ?? []) as { id: string; filename: string; contentType: string }[]).find(
-          (a) => a.id === b.attachmentId,
-        );
-        if (!att) throw new Error('attachment not found');
+        // Gmail hands out a new attachmentId every time a message is fetched, so each
+        // re-sync rewrites the stored ids and the phone can be holding an older one.
+        // Match by id first, then by the file's name (and size), never by id alone.
+        type Att = { id: string; filename: string; contentType: string; size?: number };
+        const pick = (list: Att[]): Att | undefined =>
+          list.find((a) => a.id === b.attachmentId) ??
+          (b.filename ? list.find((a) => a.filename === b.filename && (b.size == null || a.size === b.size)) : undefined) ??
+          (b.filename ? list.find((a) => a.filename === b.filename) : undefined) ??
+          (!b.filename && list.length === 1 ? list[0] : undefined);
+        let att = pick((m.attachments ?? []) as Att[]);
         const token = await accessToken(db, m.account_id);
-        const got = await gfetch<{ data?: string }>(token, `${GMAIL}/messages/${m.gmail_id}/attachments/${att.id}`);
-        if (!got.data) throw new Error('empty attachment');
+        const download = (id: string) =>
+          gfetch<{ data?: string }>(token, `${GMAIL}/messages/${m.gmail_id}/attachments/${id}`);
+        let got: { data?: string } | null = null;
+        if (att) got = await download(att.id).catch(() => null);
+        if (!got?.data) {
+          // Stale or unknown id: read the message again for today's ids and try once more.
+          const fresh = parseMessage(await gfetch<GmailMessage>(token, `${GMAIL}/messages/${m.gmail_id}?format=full`));
+          const known = att?.filename;
+          att = pick(fresh.attachments) ?? fresh.attachments.find((a) => a.filename === known);
+          if (!att) throw new Error('attachment not found');
+          got = await download(att.id);
+          await db.from('messages').update({ attachments: fresh.attachments }).eq('id', m.id);
+        }
+        if (!att || !got.data) throw new Error('empty attachment');
         const bin = atob(got.data.replace(/-/g, '+').replace(/_/g, '/'));
         const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
         return new Response(bytes, {
