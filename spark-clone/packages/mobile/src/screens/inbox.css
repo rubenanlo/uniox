@@ -115,10 +115,10 @@
 .ib-sect-act { margin-left: auto; padding: 6px 0 6px 12px; font-size: 13px; font-weight: 600; color: var(--accent); }
 /* Folders as a tab row across the top, like the Mac's notification tabs. It
    sticks to the top of .screen (just below the status-bar band) and holds
-   still: no vertical bounce (.screen) and no sideways bounce (here). The
+   still vertically (no bounce on .screen; pan-x here) but slides sideways. The
    pull-to-refresh spinner opens below it. The faces row sticks under it. */
 :root { --ftabs-h: 52px; }
-.ftabs { position: sticky; top: 0; z-index: 5; display: flex; gap: 22px; overflow-x: auto; overflow-y: hidden; overscroll-behavior: none; scrollbar-width: none;
+.ftabs { position: sticky; top: 0; z-index: 5; display: flex; gap: 22px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-y: none; touch-action: pan-x; scrollbar-width: none;
   height: var(--ftabs-h); box-sizing: border-box; padding: 12px 24px 0; background: var(--app);
   -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); border-bottom: 1px solid var(--hair); }
 .ftabs::-webkit-scrollbar { display: none; }
