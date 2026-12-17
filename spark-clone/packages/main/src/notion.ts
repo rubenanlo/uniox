@@ -167,6 +167,9 @@ export async function fetchBoard(token: string): Promise<KanbanBoard> {
       editedTime: (page['last_edited_time'] as string) ?? undefined,
       source: cardSource(props),
       assignees: assigneesOf(props),
+      responsible: ((props['Responsible']?.multi_select as Json[]) ?? [])
+        .map((o) => o['name'] as string)
+        .filter(Boolean),
     });
   }
 
@@ -256,7 +259,11 @@ export async function fetchPageBlocks(token: string, pageId: string): Promise<No
 
 /* ───────────── Project debriefs ───────────── */
 
-/** Rich text as runs, keeping @-mentions of pages (tasks) as links. */
+/**
+ * Rich text as runs: @-mentions of pages (tasks, issues, ideas, meetings)
+ * keep their page id, links (pull requests and the like) keep their URL, and
+ * plain runs between them are merged.
+ */
 export function richParts(arr: unknown): DebriefPart[] {
   if (!Array.isArray(arr)) return [];
   const out: DebriefPart[] = [];
@@ -267,54 +274,180 @@ export function richParts(arr: unknown): DebriefPart[] {
       t?.['type'] === 'mention' && t['mention']?.type === 'page'
         ? (t['mention']?.page?.id as string | undefined)
         : undefined;
+    const href =
+      (t?.['text']?.link?.url as string | undefined) ?? (t?.['href'] as string | undefined);
+    const url = !pageId && href && /^https?:\/\//i.test(href) ? href : undefined;
     const last = out[out.length - 1];
     if (pageId) out.push({ text: text.replace(/\s+$/, ''), taskId: pageId });
-    else if (last && !last.taskId) last.text += text;
+    else if (url) out.push({ text, url });
+    else if (last && !last.taskId && !last.url) last.text += text;
     else out.push({ text });
   }
   return out;
 }
 
+const LINE_TYPES = new Set(['bulleted_list_item', 'numbered_list_item', 'paragraph', 'to_do']);
+const UPDATED_RE = /^\s*Updated\s+(.+)$/i;
+
+/** A block's rich text, whatever its type. */
+const blockText = (b: Json): unknown => ((b[b['type'] as string] ?? {}) as Json)['rich_text'];
+
+/** Block ids to their children, fetched separately (callouts, nested bullets). */
+export type Children = Map<string, Json[]>;
+
+/** The callout right after the heading whose text matches `re`, among the page's top blocks. */
+export function calloutAfter(blocks: Json[], re: RegExp): Json | null {
+  const i = blocks.findIndex(
+    (b) => /^heading_/.test(b['type'] as string) && re.test(richText(blockText(b))),
+  );
+  const next = i >= 0 ? blocks[i + 1] : undefined;
+  return next?.['type'] === 'callout' ? next : null;
+}
+
+const STATUS_RE = /claude status/i;
+const BRIEF_RE = /daily brief/i;
+
+/** The line blocks inside a callout, each followed by its own children as nested lines. */
+function calloutLines(callout: Json, kids: Children): DebriefPart[][] {
+  const lines: DebriefPart[][] = [];
+  for (const b of kids.get(callout['id'] as string) ?? []) {
+    if (!LINE_TYPES.has(b['type'] as string)) continue;
+    const parts = richParts(blockText(b));
+    if (parts.some((p) => p.text.trim())) lines.push(parts);
+    for (const c of kids.get(b['id'] as string) ?? []) {
+      if (!LINE_TYPES.has(c['type'] as string)) continue;
+      const sub = richParts(blockText(c));
+      if (!sub.some((p) => p.text.trim())) continue;
+      sub[0] = { ...sub[0]!, sub: true };
+      lines.push(sub);
+    }
+  }
+  return lines;
+}
+
+/** The "Updated …" line at the end of the Claude status callout. */
+function calloutUpdated(callout: Json, kids: Children): string | null {
+  const list = kids.get(callout['id'] as string) ?? [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const m = UPDATED_RE.exec(richText(blockText(list[i]!)));
+    if (m) return m[1]!.trim();
+  }
+  return null;
+}
+
 /**
- * The page's "Daily brief" bullets and its "Updated …" line, from the
- * top-level blocks: reading stops at the first divider after the brief (the
- * project template below it is not the debrief).
+ * The bullets under Claude status's "Waiting for you" or "Claude needs you"
+ * label, up to the next bold label. Only these; the rest of the status stays
+ * on the page.
  */
-export function debriefOf(blocks: Json[]): Pick<ProjectDebrief, 'story' | 'updated'> {
+function waitingFor(callout: Json, kids: Children): DebriefPart[][] {
+  const out: DebriefPart[][] = [];
+  let on = false;
+  for (const b of kids.get(callout['id'] as string) ?? []) {
+    const type = b['type'] as string;
+    const rich = blockText(b);
+    if (type === 'paragraph' || /^heading_/.test(type)) {
+      const label = richText(rich).trim();
+      if (label) on = /^(waiting for you|claude needs you)\b/i.test(label);
+      continue;
+    }
+    if (!on || !LINE_TYPES.has(type)) continue;
+    const parts = richParts(rich);
+    if (parts.some((p) => p.text.trim())) out.push(parts);
+  }
+  return out;
+}
+
+/**
+ * The page's Daily brief and its "Updated …" line, from its top-level blocks
+ * and, where the routine puts them in callouts (from 18 Dec 2026), the
+ * callouts' children. Without a callout, the earlier layout is read: bullets
+ * after the Daily brief heading up to the next heading or divider (the project
+ * template below the divider is not the debrief).
+ */
+export function debriefOf(
+  blocks: Json[],
+  kids: Children = new Map(),
+): Pick<ProjectDebrief, 'story' | 'updated' | 'waitingForYou'> {
+  const status = calloutAfter(blocks, STATUS_RE);
+  const brief = calloutAfter(blocks, BRIEF_RE);
+  const old = legacyDebrief(blocks);
+  const waiting = status ? waitingFor(status, kids) : [];
+  return {
+    story: brief ? calloutLines(brief, kids) : old.story,
+    updated: (status && calloutUpdated(status, kids)) || old.updated,
+    ...(waiting.length ? { waitingForYou: waiting } : {}),
+  };
+}
+
+function legacyDebrief(blocks: Json[]): Pick<ProjectDebrief, 'story' | 'updated'> {
   const story: DebriefPart[][] = [];
   let updated: string | null = null;
   let inBrief = false;
   for (const b of blocks) {
     const type = b['type'] as string;
-    const data = (b[type] ?? {}) as Json;
     if (type === 'divider') {
       if (inBrief || story.length) break;
       continue;
     }
     if (/^heading_/.test(type)) {
       if (inBrief) break;
-      inBrief = /daily brief/i.test(richText(data['rich_text']));
+      inBrief = BRIEF_RE.test(richText(blockText(b)));
       continue;
     }
     if (type === 'paragraph' && !updated) {
-      const m = /^\s*Updated\s+(.+)$/i.exec(richText(data['rich_text']));
+      const m = UPDATED_RE.exec(richText(blockText(b)));
       if (m) updated = m[1]!.trim();
     }
-    if (
-      inBrief &&
-      (type === 'bulleted_list_item' || type === 'numbered_list_item' || type === 'paragraph')
-    ) {
-      const parts = richParts(data['rich_text']);
+    if (inBrief && LINE_TYPES.has(type) && type !== 'to_do') {
+      const parts = richParts(blockText(b));
       if (parts.some((p) => p.text.trim())) story.push(parts);
     }
   }
   return { story, updated };
 }
 
+/** Every child of a block, across pages of results. */
+async function childrenOf(token: string, id: string): Promise<Json[]> {
+  const out: Json[] = [];
+  let cursor: string | undefined;
+  do {
+    const qs = cursor ? `?page_size=100&start_cursor=${cursor}` : '?page_size=100';
+    const body = await notionFetch(token, `/blocks/${id}/children${qs}`);
+    out.push(...((body['results'] as Json[]) ?? []));
+    cursor = body['has_more'] ? (body['next_cursor'] as string) : undefined;
+  } while (cursor);
+  return out;
+}
+
+/**
+ * One page's debrief: its top blocks, then both callouts' children at once,
+ * then the nested bullets of the Daily brief at once. A failed child fetch
+ * leaves that part empty rather than losing the page.
+ */
+async function pageDebrief(token: string, id: string) {
+  const top = await notionFetch(token, `/blocks/${id}/children?page_size=100`)
+    .then((b) => (b['results'] as Json[]) ?? [])
+    .catch(() => [] as Json[]);
+  const kids: Children = new Map();
+  const fetchInto = (ids: string[]) =>
+    Promise.all(
+      ids.map(async (k) => kids.set(k, await childrenOf(token, k).catch(() => [] as Json[]))),
+    );
+  const status = calloutAfter(top, STATUS_RE);
+  const brief = calloutAfter(top, BRIEF_RE);
+  await fetchInto([status, brief].flatMap((c) => (c ? [c['id'] as string] : [])));
+  if (brief) {
+    const nested = (kids.get(brief['id'] as string) ?? []).filter((b) => b['has_children']);
+    await fetchInto(nested.map((b) => b['id'] as string));
+  }
+  return debriefOf(top, kids);
+}
+
 let projectsCache: { list: ProjectDebrief[]; at: number } | null = null;
 const PROJECTS_CACHE_MS = 5 * 60_000;
 
-/** Active projects with their Daily brief, read from each project page. */
+/** Active projects with their Daily brief, read from each project page in parallel. */
 export async function fetchProjectDebriefs(token: string): Promise<ProjectDebrief[]> {
   if (projectsCache && Date.now() - projectsCache.at < PROJECTS_CACHE_MS) return projectsCache.list;
   const body = await notionFetch(token, `/data_sources/${PROJECTS_DATA_SOURCE}/query`, {
@@ -331,17 +464,13 @@ export async function fetchProjectDebriefs(token: string): Promise<ProjectDebrie
       const id = page['id'] as string;
       const titleProp = Object.values(props).find((p: Json) => p?.type === 'title') as
         Json | undefined;
-      // Only the top of the page: the debrief sits above the template.
-      const top = await notionFetch(token, `/blocks/${id}/children?page_size=100`).catch(
-        () => ({ results: [] }) as Json,
-      );
       return {
         id,
         url: (page['url'] as string) || `https://www.notion.so/${id.replace(/-/g, '')}`,
         name: richText(titleProp?.['title']) || 'Untitled',
         status: (props['Status']?.status?.name as string) ?? '',
         deadline: (props['Deadline']?.date?.start as string | undefined) ?? null,
-        ...debriefOf((top['results'] as Json[]) ?? []),
+        ...(await pageDebrief(token, id)),
       };
     }),
   );

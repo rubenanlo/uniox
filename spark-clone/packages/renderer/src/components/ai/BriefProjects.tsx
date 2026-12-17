@@ -158,6 +158,59 @@ function Lane({
   );
 }
 
+/** Bullets the routine wrote: linked pages as chips, web links (PRs) as links, nested lines indented. */
+function Story({
+  lines,
+  p,
+  sel,
+  pick,
+  inLanes,
+}: {
+  lines: DebriefPart[][];
+  p: ProjectLine;
+  sel: string | null;
+  pick(id: string | null): void;
+  inLanes: Set<string>;
+}) {
+  return (
+    <ul className="mb-pl-story">
+      {lines.map((line, i) => {
+        const open = line.find((x) => x.taskId && bare(x.taskId) === sel && !inLanes.has(sel));
+        return (
+          <li key={i} className={line[0]?.sub ? 'mb-pl-sub' : undefined}>
+            {line.map((part, k) =>
+              part.taskId ? (
+                <Chip
+                  key={k}
+                  part={part as DebriefPart & { taskId: string }}
+                  p={p}
+                  sel={sel}
+                  pick={pick}
+                />
+              ) : part.url ? (
+                <a
+                  key={k}
+                  className="mb-tk mb-tk-off"
+                  href={part.url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {part.text}
+                </a>
+              ) : (
+                <span key={k}>{part.text}</span>
+              ),
+            )}
+            {open && sel && p.tasks[sel] && (
+              <TaskActs t={p.tasks[sel]!} project={p.name} onClose={() => pick(null)} />
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /** The unfolded line: the routine's Daily brief, then what needs the person and the team. */
 function ProjectBody({ p }: { p: ProjectLine }) {
   const box = useRef<HTMLDivElement>(null);
@@ -175,6 +228,11 @@ function ProjectBody({ p }: { p: ProjectLine }) {
   }, []);
   // A task picked in a lane opens there, not under the story line too.
   const inLanes = new Set([...p.needsYou, ...p.followUp].map((t) => bare(t.id)));
+  // …and one picked in the story opens there, not again under "Waiting for you".
+  const inStory = new Set([
+    ...inLanes,
+    ...p.story.flat().flatMap((x) => (x.taskId ? [bare(x.taskId)] : [])),
+  ]);
   return (
     <div ref={box} className="mb-pl-body">
       <div className="mb-pl-from">
@@ -185,33 +243,17 @@ function ProjectBody({ p }: { p: ProjectLine }) {
         </a>
       </div>
       {p.story.length ? (
-        <ul className="mb-pl-story">
-          {p.story.map((line, i) => {
-            const open = line.find((x) => x.taskId && bare(x.taskId) === sel && !inLanes.has(sel));
-            return (
-              <li key={i}>
-                {line.map((part, k) =>
-                  part.taskId ? (
-                    <Chip
-                      key={k}
-                      part={part as DebriefPart & { taskId: string }}
-                      p={p}
-                      sel={sel}
-                      pick={pick}
-                    />
-                  ) : (
-                    <span key={k}>{part.text}</span>
-                  ),
-                )}
-                {open && sel && p.tasks[sel] && (
-                  <TaskActs t={p.tasks[sel]!} project={p.name} onClose={() => pick(null)} />
-                )}
-              </li>
-            );
-          })}
-        </ul>
+        <Story lines={p.story} p={p} sel={sel} pick={pick} inLanes={inLanes} />
       ) : (
         <p className="mb-pl-none">No Daily brief on the page yet.</p>
+      )}
+      {p.waitingForYou.length > 0 && (
+        <div className="mb-pl-lane">
+          <div className="mb-tg">
+            Waiting for you <span>· from Claude status</span>
+          </div>
+          <Story lines={p.waitingForYou} p={p} sel={sel} pick={pick} inLanes={inStory} />
+        </div>
       )}
       <Lane
         title="Needs you"

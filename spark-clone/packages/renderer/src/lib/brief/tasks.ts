@@ -27,6 +27,7 @@ export interface BriefTask {
   tone: DueTone | null;
   high: boolean;
   requestedBy: string | null;
+  /** Who holds it (see holdersOf): its Owner, else its Responsible names; empty: nobody. */
   assignees: string[];
   /** Waiting rows: how long it has sat ("3 days, no change", "due tomorrow"). */
   age?: string;
@@ -83,6 +84,15 @@ export function isMe(name: string, me: string): boolean {
   return a === b || a.split(/\s+/)[0] === b.split(/\s+/)[0];
 }
 
+/**
+ * Who holds a task: its Owner (any people property), else the Responsible
+ * names (people outside Notion, from meeting notes), else nobody.
+ */
+export function holdersOf(c: Pick<KanbanCard, 'assignees' | 'responsible'>): string[] {
+  if (c.assignees?.length) return c.assignees;
+  return c.responsible ?? [];
+}
+
 export function toTask(c: KanbanCard, today: number): BriefTask {
   return {
     id: c.id,
@@ -93,7 +103,7 @@ export function toTask(c: KanbanCard, today: number): BriefTask {
     ...dueOf(c, today),
     high: c.priority.some((p) => HIGH.test(p)),
     requestedBy: c.requestedBy,
-    assignees: c.assignees ?? [],
+    assignees: holdersOf(c),
   };
 }
 
@@ -122,9 +132,11 @@ export function teamTask(c: KanbanCard, now: number, today: number): BriefTask {
   return t;
 }
 
-/** Whether a task counts as the person's: theirs by name, or nobody's. */
-export const mineFor = (me: string) => (c: KanbanCard) =>
-  !me || !(c.assignees ?? []).length || (c.assignees ?? []).some((a) => isMe(a, me));
+/** Whether a task counts as the person's: held by them by name, or held by nobody. */
+export const mineFor = (me: string) => (c: KanbanCard) => {
+  const held = holdersOf(c);
+  return !me || !held.length || held.some((a) => isMe(a, me));
+};
 
 const TONE_RANK: Record<DueTone, number> = { late: 0, today: 1, soon: 2, later: 3 };
 

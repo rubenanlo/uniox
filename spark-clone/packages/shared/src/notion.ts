@@ -22,8 +22,13 @@ export interface KanbanCard {
   editedTime?: string;
   /** which request pipeline the task came from, if any */
   source: KanbanSource | null;
-  /** Names on the task's people properties (Assignee and the like). */
+  /** Names on the task's people properties (Owner, Assignee and the like). */
   assignees?: string[];
+  /**
+   * The Responsible multi-select: people who aren't Notion members, filled by
+   * the meeting-notes routine. Holds the task only when no Owner is set.
+   */
+  responsible?: string[];
 }
 
 export interface KanbanBoard {
@@ -93,16 +98,25 @@ export interface NotionBlock {
   checked?: boolean;
 }
 
-/** A run of a project's Daily brief: plain text, or a linked Sprint-board task. */
+/** A run of a project's Daily brief: plain text, a linked Notion page, or a web link. */
 export interface DebriefPart {
   text: string;
-  /** Notion page id of the task the text links to (an @-mention). */
+  /**
+   * Notion page id the text links to (an @-mention): a Sprint-board task, or
+   * an issue, idea or meeting page, which opens in Notion.
+   */
   taskId?: string;
+  /** A plain web link (a pull request, say). */
+  url?: string;
+  /** On a line's first part: the line is nested under the one before it. */
+  sub?: true;
 }
 
 /**
  * An active project and the Daily brief its Claude routine writes at the top
- * of the project's Notion page ("## Daily brief", bullets, then a divider).
+ * of the project's Notion page: "## Claude status" and "## Daily brief", each
+ * followed by a callout holding its bullets (from 18 Dec 2026), or with the
+ * bullets as plain blocks up to a divider (the earlier layout).
  */
 export interface ProjectDebrief {
   id: string;
@@ -111,8 +125,10 @@ export interface ProjectDebrief {
   status: string;
   /** Project deadline, "YYYY-MM-DD" or a datetime. */
   deadline: string | null;
-  /** The "Updated …" line the routine leaves under Claude status, as written. */
+  /** The "Updated …" line the routine leaves at the end of Claude status, as written. */
   updated: string | null;
   /** One entry per bullet. Empty when the page has no Daily brief yet. */
   story: DebriefPart[][];
+  /** Claude status's "Waiting for you" / "Claude needs you" bullets, when present. */
+  waitingForYou?: DebriefPart[][];
 }
