@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  Component,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Check } from 'lucide-react';
 import type { CalendarEvent } from '@app/shared';
 import { useBrief } from '../../state/brief';
@@ -347,7 +355,9 @@ function BriefBody({ brief }: { brief: Brief }) {
             <Items items={needs} buttons />
           </>
         )}
-        {brief.projects?.length ? <ProjectsSection projects={brief.projects} day={brief.day} /> : null}
+        {brief.projects?.length ? (
+          <ProjectsSection projects={brief.projects} day={brief.day} />
+        ) : null}
         {t && <TasksSection tasks={t} day={brief.day} noWaiting={!!brief.projects?.length} />}
         <BriefAgendas madeAt={brief.madeAt} />
         {resolved.length > 0 && (
@@ -381,6 +391,39 @@ function Loading() {
 }
 
 /* ───────────── Sheet ───────────── */
+
+/**
+ * If drawing the brief fails, say so inside the sheet and offer to make it
+ * again, instead of the whole window going blank.
+ */
+class BriefGuard extends Component<
+  { madeAt: number; children: ReactNode },
+  { failedAt: number | null; message: string }
+> {
+  state = { failedAt: null as number | null, message: '' };
+  static getDerivedStateFromError(e: unknown) {
+    return { failedAt: -1, message: e instanceof Error ? e.message : String(e) };
+  }
+  componentDidCatch(e: unknown) {
+    console.error('Morning brief failed to draw', e);
+    this.setState({ failedAt: this.props.madeAt });
+  }
+  render() {
+    const { failedAt, message } = this.state;
+    // A new brief (Make it again) gets a fresh try.
+    if (failedAt !== null && (failedAt === -1 || failedAt === this.props.madeAt))
+      return (
+        <div className="mb-top">
+          <p className="mb-date">The brief couldn't be shown</p>
+          <p className="mb-calm">{message}</p>
+          <button className="mb-btn" onClick={() => void useBrief.getState().refresh()}>
+            Make it again
+          </button>
+        </div>
+      );
+    return this.props.children;
+  }
+}
 
 function editable(t: EventTarget | null): boolean {
   return (
@@ -495,7 +538,9 @@ export function MorningBrief() {
           <Loading />
         ) : brief ? (
           <div className={running ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
-            <BriefBody brief={brief} />
+            <BriefGuard madeAt={brief.madeAt}>
+              <BriefBody brief={brief} />
+            </BriefGuard>
           </div>
         ) : (
           <Loading />

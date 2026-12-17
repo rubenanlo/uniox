@@ -55,7 +55,16 @@ export interface BriefItem {
   action?: BriefAction;
 }
 
+/**
+ * The saved brief's shape. Bump it whenever Brief (or anything inside it)
+ * changes, so a brief saved by an earlier build is made again rather than
+ * drawn with fields it doesn't have.
+ */
+export const BRIEF_VERSION = 2;
+
 export interface Brief {
+  /** BRIEF_VERSION when it was made; missing on briefs from before versions. */
+  version?: number;
   /** Local day key the brief belongs to. */
   day: string;
   madeAt: number;
@@ -231,7 +240,8 @@ export function draftAsk(kind: DraftKind, item: Pick<BriefItem, 'title' | 'text'
 }
 
 const AGENDA_HEAD = 'Agenda';
-const AGENDA_RE = /(?:<p>|\n)?(?:<b>)?Agenda(?:<\/b>)?(?:<br>|\n)(?:\d\. [^\n<]*(?:<br>|\n)?)+(?:<\/p>)?\s*$/;
+const AGENDA_RE =
+  /(?:<p>|\n)?(?:<b>)?Agenda(?:<\/b>)?(?:<br>|\n)(?:\d\. [^\n<]*(?:<br>|\n)?)+(?:<\/p>)?\s*$/;
 
 /** The invite's description with an agenda added by withAgenda taken out. */
 export function withoutAgenda(description: string | undefined): string {
