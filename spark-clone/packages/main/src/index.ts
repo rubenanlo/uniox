@@ -66,7 +66,13 @@ const builtInGoogleClient = defaultGoogleClient({
   MAIN_VITE_GOOGLE_CLIENT_ID: import.meta.env.MAIN_VITE_GOOGLE_CLIENT_ID,
   MAIN_VITE_GOOGLE_CLIENT_SECRET: import.meta.env.MAIN_VITE_GOOGLE_CLIENT_SECRET,
 });
-import { fetchBoard, fetchPageBlocks, setPageStatus, validateToken } from './notion';
+import {
+  fetchBoard,
+  fetchPageBlocks,
+  fetchProjectDebriefs,
+  setPageStatus,
+  validateToken,
+} from './notion';
 import { authorizeNotion } from './notion-auth';
 import { printHtml } from './print';
 import { SyncBridge } from './sync-bridge';
@@ -751,6 +757,10 @@ function registerIpc(): void {
     if (channel === 'notion:board') {
       const token = credentials!.getNotionToken();
       return token ? fetchBoard(token) : null;
+    }
+    if (channel === 'notion:projects') {
+      const token = credentials!.getNotionToken();
+      return token ? fetchProjectDebriefs(token).catch(() => []) : [];
     }
     if (channel === 'notion:page') {
       const token = credentials!.getNotionToken();

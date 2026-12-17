@@ -21,7 +21,7 @@ import type {
   ThreadSummary,
 } from './models';
 import type { Calendar, CalendarEvent, CalendarEventInput } from './calendar';
-import type { KanbanBoard, NotionBlock } from './notion';
+import type { KanbanBoard, NotionBlock, ProjectDebrief } from './notion';
 import type { MailtoDraft } from './mailto';
 import type { ComposerState, ComposerWindowState } from './compose';
 import type { OutgoingAttachment, OutgoingDraft, Task } from './tasks';
@@ -93,6 +93,8 @@ export interface Queries {
   'notion:status': { args: undefined; result: { configured: boolean; hasClient: boolean } };
   'notion:board': { args: undefined; result: KanbanBoard | null };
   'notion:page': { args: { pageId: string }; result: NotionBlock[] };
+  /** Active projects (WebDev Hub › Projects) with the Daily brief on each page. */
+  'notion:projects': { args: undefined; result: ProjectDebrief[] };
   /** Whether the Claude API key is stored and which model is selected. */
   'ai:status': { args: undefined; result: { configured: boolean; model: string } };
   /** Events overlapping [startMs, endMs) — stored local/Google rows only. */

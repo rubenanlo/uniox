@@ -92,3 +92,27 @@ export interface NotionBlock {
   text: string;
   checked?: boolean;
 }
+
+/** A run of a project's Daily brief: plain text, or a linked Sprint-board task. */
+export interface DebriefPart {
+  text: string;
+  /** Notion page id of the task the text links to (an @-mention). */
+  taskId?: string;
+}
+
+/**
+ * An active project and the Daily brief its Claude routine writes at the top
+ * of the project's Notion page ("## Daily brief", bullets, then a divider).
+ */
+export interface ProjectDebrief {
+  id: string;
+  url: string;
+  name: string;
+  status: string;
+  /** Project deadline, "YYYY-MM-DD" or a datetime. */
+  deadline: string | null;
+  /** The "Updated …" line the routine leaves under Claude status, as written. */
+  updated: string | null;
+  /** One entry per bullet. Empty when the page has no Daily brief yet. */
+  story: DebriefPart[][];
+}

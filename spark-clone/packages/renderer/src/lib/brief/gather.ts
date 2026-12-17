@@ -22,6 +22,7 @@ import {
 } from './compose';
 import { dateLine, dayShape, isMeeting, timeRange, zonedDayStart } from './shape';
 import { briefTasks, type BriefTasks } from './tasks';
+import { projectLines, type ProjectLine } from './projects';
 import { useKanban } from '../../state/kanban';
 import { loadBoard } from '../aiCards/generators';
 
@@ -97,18 +98,30 @@ async function threadTail(
 const ref = (t: ThreadSummary) =>
   ({ type: 'thread', threadId: t.id, accountId: t.accountId }) as const;
 
-/** The Tasks section, or nothing when Notion isn't connected or the board can't load. */
-async function gatherTasks(now: number, since: number): Promise<BriefTasks | undefined> {
-  if (!useKanban.getState().configured) return undefined;
-  const board = await loadBoard().catch(() => null);
-  if (!board) return undefined;
+/**
+ * The Tasks and Projects sections, or nothing when Notion isn't connected or
+ * the board can't load. Projects need the project pages too; without them
+ * the brief still has its tasks.
+ */
+async function gatherTasks(
+  now: number,
+  since: number,
+): Promise<{ tasks?: BriefTasks; projects?: ProjectLine[] }> {
+  if (!useKanban.getState().configured) return {};
+  const [board, pages] = await Promise.all([
+    loadBoard().catch(() => null),
+    api.query('notion:projects', undefined).catch(() => []),
+  ]);
+  if (!board) return {};
   const me =
     ((await api.query('settings:get', { key: 'aiNotionAssignee' }).catch(() => '')) as string) ||
     useUi.getState().userName ||
     '';
   const today = new Date(now);
   today.setHours(0, 0, 0, 0);
-  return briefTasks(board, me, now, since, today.getTime());
+  const tasks = briefTasks(board, me, now, since, today.getTime());
+  const projects = pages.length ? projectLines(pages, board, me, now, today.getTime()) : undefined;
+  return { tasks, projects };
 }
 
 /** `since`: when the last brief was made, for "new since yesterday" tasks. */
@@ -118,7 +131,7 @@ export async function makeBrief(now = Date.now(), since = now - DAY): Promise<Br
   const dayStart = zonedDayStart(now, tz);
   const mine = await myAddresses();
 
-  const [events, inbox, sent, tasks] = await Promise.all([
+  const [events, inbox, sent, notion] = await Promise.all([
     eventsBetween(dayStart, dayStart + 2 * DAY),
     api.query('threads:list', { view: 'inbox', limit: 150, offset: 0 }),
     api.query('threads:list', { view: 'sent', limit: 60, offset: 0 }).catch(() => []),
@@ -278,7 +291,7 @@ export async function makeBrief(now = Date.now(), since = now - DAY): Promise<Br
     { day: dayKey(now), madeAt: now, dateLine: line, shape },
     fallbackActs(dayStart, tz),
   );
-  return tasks ? { ...brief, tasks } : brief;
+  return { ...brief, ...notion };
 }
 
 function fallbackActs(dayStart: number, tz: string) {

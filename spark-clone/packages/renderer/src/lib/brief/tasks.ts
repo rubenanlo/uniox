@@ -32,6 +32,8 @@ export interface BriefTask {
   age?: string;
   /** Waiting rows: late, due within a day, or untouched for 3+ days. */
   stale?: boolean;
+  /** Projects: the person holds it (no Nudge), as opposed to the team. */
+  mine?: boolean;
 }
 
 export interface WaitingProject {
@@ -47,7 +49,7 @@ export interface BriefTasks {
 }
 
 const HIGH = /high|urgent|p0|p1/i;
-const DONE = /^(done|dropped|approved)$/i;
+export const DONE = /^(done|dropped|approved)$/i;
 
 /** A due date ("2026-12-16" or a datetime) as the local midnight it falls on. */
 function dueDay(due: string): number {
@@ -81,7 +83,7 @@ export function isMe(name: string, me: string): boolean {
   return a === b || a.split(/\s+/)[0] === b.split(/\s+/)[0];
 }
 
-function toTask(c: KanbanCard, today: number): BriefTask {
+export function toTask(c: KanbanCard, today: number): BriefTask {
   return {
     id: c.id,
     url: c.url,
@@ -94,6 +96,35 @@ function toTask(c: KanbanCard, today: number): BriefTask {
     assignees: c.assignees ?? [],
   };
 }
+
+/**
+ * A task someone else holds, with how long it has waited: stale when late,
+ * due within a day, or untouched for 3+ days (time to follow up).
+ */
+export function teamTask(c: KanbanCard, now: number, today: number): BriefTask {
+  const t = toTask(c, today);
+  const edited = Date.parse(c.editedTime ?? '') || Date.parse(c.createdTime) || now;
+  const still = Math.floor((now - edited) / DAY);
+  if (t.tone === 'late' || t.tone === 'today' || t.tone === 'soon') {
+    t.age = t.due.replace(/^Due /, 'due ');
+    t.stale = true;
+  } else if (still >= 3) {
+    t.age = `${still} days, no change`;
+    t.stale = true;
+  } else {
+    t.age = t.due
+      ? t.due.replace(/^Due /, 'due ')
+      : still
+        ? `${still} day${still > 1 ? 's' : ''}`
+        : 'today';
+    t.stale = false;
+  }
+  return t;
+}
+
+/** Whether a task counts as the person's: theirs by name, or nobody's. */
+export const mineFor = (me: string) => (c: KanbanCard) =>
+  !me || !(c.assignees ?? []).length || (c.assignees ?? []).some((a) => isMe(a, me));
 
 const TONE_RANK: Record<DueTone, number> = { late: 0, today: 1, soon: 2, later: 3 };
 
@@ -109,8 +140,7 @@ export function briefTasks(
   today: number,
 ): BriefTasks {
   const cards = board.columns.flatMap((c) => c.cards).filter((c) => !DONE.test(c.status));
-  const mine = (c: KanbanCard) =>
-    !me || !(c.assignees ?? []).length || (c.assignees ?? []).some((a) => isMe(a, me));
+  const mine = mineFor(me);
 
   const urgent = cards
     .filter((c) => mine(c) && c.status !== 'Requests' && c.status !== CLAUDE_STATUS)
@@ -134,23 +164,7 @@ export function briefTasks(
   const groups = new Map<string, WaitingProject>();
   for (const c of cards) {
     if (!me || mine(c) || taken.has(c.id) || c.status === 'Requests') continue;
-    const t = toTask(c, today);
-    const edited = Date.parse(c.editedTime ?? '') || Date.parse(c.createdTime) || now;
-    const still = Math.floor((now - edited) / DAY);
-    if (t.tone === 'late' || t.tone === 'today' || t.tone === 'soon') {
-      t.age = t.due.replace(/^Due /, 'due ');
-      t.stale = true;
-    } else if (still >= 3) {
-      t.age = `${still} days, no change`;
-      t.stale = true;
-    } else {
-      t.age = t.due
-        ? t.due.replace(/^Due /, 'due ')
-        : still
-          ? `${still} day${still > 1 ? 's' : ''}`
-          : 'today';
-      t.stale = false;
-    }
+    const t = teamTask(c, now, today);
     const g = groups.get(t.project) ?? { project: t.project, people: [], tasks: [] };
     g.tasks.push(t);
     for (const a of t.assignees) if (!g.people.includes(a)) g.people.push(a);

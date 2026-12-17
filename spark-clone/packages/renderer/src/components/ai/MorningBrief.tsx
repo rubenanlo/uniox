@@ -12,6 +12,7 @@ import { DraftFold, PrepFold } from './BriefFold';
 import { BriefAgendas } from '../agenda/BriefAgendas';
 import { BriefLi, UndoToast } from './BriefDismiss';
 import { TasksSection } from './BriefTasks';
+import { ProjectsSection } from './BriefProjects';
 import { isDismissed, refKey } from '../../lib/brief/dismiss';
 
 /* ───────────── Motion ───────────── */
@@ -308,7 +309,8 @@ function BriefBody({ brief }: { brief: Brief }) {
   const empty =
     !needs.length &&
     !resolved.length &&
-    !(t && (t.urgent.length || t.fresh.length || t.waiting.length));
+    !(t && (t.urgent.length || t.fresh.length || t.waiting.length)) &&
+    !brief.projects?.length;
   const root = useRef<HTMLDivElement>(null);
   // Each new brief (first open or a refresh) plays the reveal once.
   useLayoutEffect(() => {
@@ -345,7 +347,8 @@ function BriefBody({ brief }: { brief: Brief }) {
             <Items items={needs} buttons />
           </>
         )}
-        {t && <TasksSection tasks={t} day={brief.day} />}
+        {brief.projects?.length ? <ProjectsSection projects={brief.projects} day={brief.day} /> : null}
+        {t && <TasksSection tasks={t} day={brief.day} noWaiting={!!brief.projects?.length} />}
         <BriefAgendas madeAt={brief.madeAt} />
         {resolved.length > 0 && (
           <>
