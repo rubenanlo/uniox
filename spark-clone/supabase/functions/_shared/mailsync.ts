@@ -439,12 +439,38 @@ async function inviteFor(db: SupabaseClient, acct: AccountRow, ics: string) {
   };
 }
 
+type NotifySettings = {
+  pushEnabled?: boolean;
+  notifyMode?: 'all' | 'priority';
+  notifyInvites?: boolean;
+  notifyMutedAccounts?: string[];
+  timeZone?: string;
+};
+
 async function notify(db: SupabaseClient, acct: AccountRow, items: { thread: ThreadUpsert; msg: ParsedMessage }[]) {
   const { data } = await db.from('settings').select('data').eq('user_id', acct.user_id).maybeSingle();
-  const s = (data?.data ?? {}) as { pushEnabled?: boolean; notifyMode?: 'all' | 'priority' };
+  const s = (data?.data ?? {}) as NotifySettings;
   if (s.pushEnabled === false) return;
+  // Accounts switched off in Settings > Notifications (e.g. work mail on holiday).
+  if (Array.isArray(s.notifyMutedAccounts) && s.notifyMutedAccounts.includes(acct.id)) return;
   const mode = s.notifyMode ?? 'priority';
+  const invites = s.notifyInvites !== false;
   for (const { thread, msg } of items) {
+    const invite = msg.calendar ? parseIcs(msg.calendar) : null;
+    // A new invitation (not an accept/decline reply) pushes on its own switch,
+    // since invites are never "priority" and would be dropped by that mode.
+    if (invite?.method === 'REQUEST') {
+      if (!invites) continue;
+      const who = msg.from?.name || msg.from?.email || invite.organizer?.name || invite.organizer?.email || 'Someone';
+      await pushToUser(db, acct.user_id, {
+        title: `${/^updated invitation/i.test(msg.subject) ? 'Updated invite' : 'Invite'} from ${who}`,
+        body: `${invite.title || msg.subject}\n${inviteWhen(invite, s.timeZone)}`.slice(0, 180),
+        url: `/#/thread/${encodeURIComponent(thread.id)}`,
+        tag: thread.id,
+        threadId: thread.id,
+      });
+      continue;
+    }
     if (mode === 'priority' && !thread.priority) continue;
     if (mode === 'all' && (thread.category === 'promotions' || thread.category === 'newsletters')) continue;
     await pushToUser(db, acct.user_id, {
@@ -454,6 +480,21 @@ async function notify(db: SupabaseClient, acct: AccountRow, items: { thread: Thr
       tag: thread.id,
       threadId: thread.id,
     });
+  }
+}
+
+/** "Tue 6 Jan, 10:00–11:00" in the user's zone (falls back to UTC). */
+export function inviteWhen(inv: { startMs: number; endMs: number }, timeZone?: string): string {
+  const tz = timeZone || 'UTC';
+  try {
+    const day = new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short' });
+    const time = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit' });
+    const allDay = inv.endMs - inv.startMs >= 86_400_000 && time.format(inv.startMs) === '00:00';
+    if (allDay) return `${day.format(inv.startMs)}, all day`;
+    const end = inv.endMs > inv.startMs ? `–${time.format(inv.endMs)}` : '';
+    return `${day.format(inv.startMs)}, ${time.format(inv.startMs)}${end}`;
+  } catch {
+    return new Date(inv.startMs).toUTCString();
   }
 }
 

@@ -153,6 +153,10 @@ export interface SharedSettings {
   threadLayout: ThreadLayout;
   pushEnabled: boolean;
   notifyMode: NotifyMode;
+  /** Push new calendar invites whatever notifyMode says. */
+  notifyInvites: boolean;
+  /** Account ids whose mail never pushes (e.g. work mail while on holiday). */
+  notifyMutedAccounts: string[];
   aiFirstRead: boolean;
   signatures: Record<string, string>;
 }
@@ -165,6 +169,8 @@ export const DEFAULT_SETTINGS: SharedSettings = {
   threadLayout: 'chat',
   pushEnabled: true,
   notifyMode: 'priority',
+  notifyInvites: true,
+  notifyMutedAccounts: [],
   aiFirstRead: true,
   signatures: {},
 };
