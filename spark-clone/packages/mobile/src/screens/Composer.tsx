@@ -205,7 +205,7 @@ export function Composer() {
   };
   const canSend =
     recipients.length > 0 &&
-    (body.trim().length > 0 || pick.files.length > 0) &&
+    (body.trim().length > 0 || subject.trim().length > 0 || pick.files.length > 0) &&
     !!accountId &&
     !filesTooBig(pick.files);
 
