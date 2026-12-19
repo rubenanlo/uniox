@@ -70,6 +70,9 @@ interface EventRow {
   free: boolean;
 }
 
+/** Threads per bulk request; matches BULK_MAX in the mail function. */
+const BULK_CHUNK = 100;
+
 export const toThread = (r: ThreadRow): MobileThread => ({
   id: r.id,
   accountId: r.account_id,
@@ -273,6 +276,24 @@ export function supabaseApi(url: string, anonKey: string): UnioxApi {
     },
     async act(threadId: string, action: ThreadAction) {
       await fn('mail', { ...action, action: action.kind, threadId });
+    },
+    async actMany(threadIds: string[], action: ThreadAction) {
+      // One request per 100 threads, one after another: firing a request per
+      // thread made Gmail refuse with "Too many concurrent requests" (429).
+      const { kind, ...rest } = action;
+      const failed: string[] = [];
+      for (let i = 0; i < threadIds.length; i += BULK_CHUNK) {
+        const chunk = threadIds.slice(i, i + BULK_CHUNK);
+        try {
+          const r = await fn<{ failed?: string[] }>('mail', { action: 'bulk', threadIds: chunk, op: { ...rest, action: kind } });
+          failed.push(...(r?.failed ?? []));
+        } catch (e) {
+          if (i === 0) throw e;
+          failed.push(...threadIds.slice(i));
+          break;
+        }
+      }
+      return { failed };
     },
     async send(draft) {
       const { files, ...rest } = draft;

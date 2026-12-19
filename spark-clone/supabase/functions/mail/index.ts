@@ -9,6 +9,7 @@ type Body =
   | { action: 'read'; threadId: string; read: boolean }
   | { action: 'pin'; threadId: string; pinned: boolean }
   | { action: 'snooze'; threadId: string; until: number }
+  | { action: 'bulk'; threadIds: string[]; op: ThreadOp }
   | { action: 'send'; accountId: string; to: Addr[]; cc: Addr[]; bcc?: Addr[]; subject: string; body: string; html?: string; threadId?: string; inReplyToMessageId?: string; attachments?: OutFile[]; gmailDraftId?: string }
   | { action: 'attachment'; messageId: string; attachmentId: string; filename?: string; size?: number }
   | { action: 'rsvp'; eventId: string; answer: 'accepted' | 'tentative' | 'declined' }
@@ -21,6 +22,51 @@ type Body =
   | { action: 'deleteEvent'; eventId: string }
   | { action: 'setPrioritySender'; email: string; priority: boolean }
   | { action: 'createEvent'; accountId: string; calendarId?: string; title: string; startMs: number; endMs: number; addMeet: boolean; attendees?: { email: string; name?: string }[] };
+
+/** A per-thread change, as sent alone or inside a bulk request. */
+type ThreadOp =
+  | { action: 'archive' } | { action: 'trash' } | { action: 'inbox' }
+  | { action: 'read'; read: boolean }
+  | { action: 'pin'; pinned: boolean }
+  | { action: 'snooze'; until: number };
+
+const BULK_OPS = new Set<string>(['archive', 'trash', 'inbox', 'read', 'pin', 'snooze']);
+/** Threads one bulk request may change; the phone sends bigger sets in chunks. */
+const BULK_MAX = 100;
+/** Gmail writes in flight at once for a bulk request (Gmail refuses many concurrent ones per user). */
+const BULK_PARALLEL = 3;
+
+/** The Gmail side of a thread action. */
+async function threadAct(token: string, gmailThreadId: string, op: ThreadOp) {
+  const base = `${GMAIL}/threads/${gmailThreadId}`;
+  if (op.action === 'trash') {
+    await gfetch(token, `${base}/trash`, { method: 'POST' });
+    return;
+  }
+  let mod: { addLabelIds?: string[]; removeLabelIds?: string[] };
+  if (op.action === 'archive' || op.action === 'snooze') mod = { removeLabelIds: ['INBOX'] };
+  else if (op.action === 'inbox') mod = { addLabelIds: ['INBOX'] };
+  else if (op.action === 'read') mod = op.read ? { removeLabelIds: ['UNREAD'] } : { addLabelIds: ['UNREAD'] };
+  else mod = op.pinned ? { addLabelIds: ['STARRED'] } : { removeLabelIds: ['STARRED'] };
+  await gfetch(token, `${base}/modify`, { method: 'POST', body: JSON.stringify(mod) });
+}
+
+/** The same change on our copy of the threads, once Gmail took it. */
+async function saveLocal(db: ReturnType<typeof admin>, ids: string[], op: ThreadOp) {
+  if (!ids.length) return;
+  let local: Record<string, unknown>;
+  if (op.action === 'trash' || op.action === 'archive') local = { in_inbox: false };
+  else if (op.action === 'inbox') local = { in_inbox: true, snooze_until: null };
+  else if (op.action === 'snooze') local = { in_inbox: false, snooze_until: op.until };
+  else if (op.action === 'read') local = { unread_count: op.read ? 0 : 1 };
+  else local = { pinned: op.pinned };
+  for (let i = 0; i < ids.length; i += 100) {
+    const chunk = ids.slice(i, i + 100);
+    const { error } = await db.from('threads').update(local).in('id', chunk);
+    if (error) throw error;
+    if (op.action === 'read') await db.from('messages').update({ unread: !op.read }).in('thread_id', chunk);
+  }
+}
 
 /** A file the phone uploaded to the private `outgoing` bucket before sending. */
 type OutFile = { path: string; filename: string; contentType: string };
@@ -65,35 +111,49 @@ Deno.serve(async (req) => {
       case 'snooze': {
         const t = await thread(b.threadId);
         const token = await accessToken(db, t.account_id);
-        const base = `${GMAIL}/threads/${t.gmail_thread_id}`;
-        if (b.action === 'trash') {
-          await gfetch(token, `${base}/trash`, { method: 'POST' });
-          await db.from('threads').update({ in_inbox: false }).eq('id', t.id);
-        } else {
-          let mod: { addLabelIds?: string[]; removeLabelIds?: string[] };
-          let local: Record<string, unknown>;
-          if (b.action === 'archive') {
-            mod = { removeLabelIds: ['INBOX'] };
-            local = { in_inbox: false };
-          } else if (b.action === 'inbox') {
-            mod = { addLabelIds: ['INBOX'] };
-            local = { in_inbox: true, snooze_until: null };
-          } else if (b.action === 'snooze') {
-            mod = { removeLabelIds: ['INBOX'] };
-            local = { in_inbox: false, snooze_until: b.until };
-          } else if (b.action === 'read') {
-            mod = b.read ? { removeLabelIds: ['UNREAD'] } : { addLabelIds: ['UNREAD'] };
-            local = { unread_count: b.read ? 0 : 1 };
-          } else {
-            const pinned = (b as { pinned: boolean }).pinned;
-            mod = pinned ? { addLabelIds: ['STARRED'] } : { removeLabelIds: ['STARRED'] };
-            local = { pinned };
-          }
-          await gfetch(token, `${base}/modify`, { method: 'POST', body: JSON.stringify(mod) });
-          await db.from('threads').update(local).eq('id', t.id);
-          if (b.action === 'read') await db.from('messages').update({ unread: !b.read }).eq('thread_id', t.id);
-        }
+        await threadAct(token, t.gmail_thread_id, b);
+        await saveLocal(db, [t.id], b);
         return json({ ok: true });
+      }
+
+      case 'bulk': {
+        // Archive all / Mark all read: one request for many threads. Gmail
+        // allows only a few writes at once per user, so they go a few at a time
+        // (with gfetch retrying 429s) instead of one function call per thread.
+        if (!Array.isArray(b.threadIds) || !BULK_OPS.has(b.op?.action)) return json({ error: 'bad bulk request' }, 400);
+        const ids = [...new Set(b.threadIds)].slice(0, BULK_MAX);
+        if (!ids.length) return json({ ok: true, failed: [] });
+        const { data, error } = await db
+          .from('threads')
+          .select('id, account_id, gmail_thread_id')
+          .in('id', ids)
+          .eq('user_id', userId);
+        if (error) throw error;
+        const rows = (data ?? []) as { id: string; account_id: string; gmail_thread_id: string }[];
+        const found = new Set(rows.map((r) => r.id));
+        const failed = ids.filter((id) => !found.has(id));
+        const tokens = new Map<string, Promise<string>>();
+        const tokenFor = (acct: string) => {
+          if (!tokens.has(acct)) tokens.set(acct, accessToken(db, acct));
+          return tokens.get(acct)!;
+        };
+        const done: string[] = [];
+        let next = 0;
+        const worker = async () => {
+          while (next < rows.length) {
+            const r = rows[next++];
+            try {
+              await threadAct(await tokenFor(r.account_id), r.gmail_thread_id, b.op);
+              done.push(r.id);
+            } catch (e) {
+              console.error(e);
+              failed.push(r.id);
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(BULK_PARALLEL, rows.length) }, worker));
+        await saveLocal(db, done, b.op);
+        return json({ ok: true, failed });
       }
 
       case 'send': {

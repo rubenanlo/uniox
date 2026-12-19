@@ -510,6 +510,10 @@ export const mockApi: UnioxApi = {
     });
     emit();
   },
+  async actMany(threadIds: string[], action: ThreadAction) {
+    for (const id of threadIds) await mockApi.act(id, action);
+    return { failed: [] };
+  },
   send: () => delay(undefined, 300),
   events: (from, to) =>
     delay(dedupeMirroredEvents(eventsAround().filter((e) => e.endMs > from && e.startMs < to))),
