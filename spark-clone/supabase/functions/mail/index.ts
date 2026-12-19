@@ -55,7 +55,8 @@ async function threadAct(token: string, gmailThreadId: string, op: ThreadOp) {
 async function saveLocal(db: ReturnType<typeof admin>, ids: string[], op: ThreadOp) {
   if (!ids.length) return;
   let local: Record<string, unknown>;
-  if (op.action === 'trash' || op.action === 'archive') local = { in_inbox: false };
+  // Archiving or trashing a snoozed thread cancels the snooze, or it would come back later.
+  if (op.action === 'trash' || op.action === 'archive') local = { in_inbox: false, snooze_until: null };
   else if (op.action === 'inbox') local = { in_inbox: true, snooze_until: null };
   else if (op.action === 'snooze') local = { in_inbox: false, snooze_until: op.until };
   else if (op.action === 'read') local = { unread_count: op.read ? 0 : 1 };
@@ -228,7 +229,8 @@ Deno.serve(async (req) => {
             headers: { Authorization: `Bearer ${token}` },
           }).catch(() => {});
         }
-        await syncThread(db, token, acct, sent.threadId);
+        // The mail is out: a failed refresh must not report a failure (a retry would send it twice).
+        await syncThread(db, token, acct, sent.threadId).catch((e) => console.error('after send', e));
         return json({ ok: true });
       }
 
@@ -290,9 +292,14 @@ Deno.serve(async (req) => {
         const token = await accessToken(db, acct.id);
         const url = `${CAL}/calendars/${encodeURIComponent(ev.calendar_id)}/events/${ev.google_event_id}`;
         const g = await gfetch<{ attendees?: { email: string; self?: boolean; responseStatus?: string }[] }>(token, url);
-        const attendees = (g.attendees ?? []).map((a) =>
-          a.self || a.email.toLowerCase() === acct.email.toLowerCase() ? { ...a, responseStatus: b.answer } : a,
-        );
+        let found = false;
+        const attendees = (g.attendees ?? []).map((a) => {
+          if (!(a.self || a.email.toLowerCase() === acct.email.toLowerCase())) return a;
+          found = true;
+          return { ...a, responseStatus: b.answer };
+        });
+        // Invited through a group or an alias: add yourself, or Google never hears the answer.
+        if (!found && attendees.length) attendees.push({ email: acct.email, responseStatus: b.answer });
         await gfetch(token, `${url}?sendUpdates=all`, { method: 'PATCH', body: JSON.stringify({ attendees }) });
         await db.from('events').update({ my_answer: b.answer }).eq('id', ev.id);
         // Reflect the answer on invite cards that point at this event.
@@ -512,7 +519,8 @@ Deno.serve(async (req) => {
         const acct = await account(ev.account_id);
         const token = await accessToken(db, acct.id);
         const url = `${CAL}/calendars/${encodeURIComponent(ev.calendar_id)}/events/${encodeURIComponent(ev.google_event_id)}`;
-        const cur = await gfetch<{ organizer?: { self?: boolean; email?: string }; attendees?: { email: string; self?: boolean }[] }>(token, url);
+        type Att = { email: string; self?: boolean; resource?: boolean; responseStatus?: string; displayName?: string };
+        const cur = await gfetch<{ organizer?: { self?: boolean; email?: string }; attendees?: Att[] }>(token, url);
         const mine = cur.organizer?.self || cur.organizer?.email?.toLowerCase() === acct.email.toLowerCase();
         if (!mine) throw new Error('Only the organizer can change this event');
         const send = (cur.attendees ?? []).some((a) => !a.self) ? '?sendUpdates=all' : '';
@@ -527,18 +535,31 @@ Deno.serve(async (req) => {
         if (b.title !== undefined) patch.summary = b.title;
         if (b.startMs !== undefined) patch.start = { dateTime: new Date(b.startMs).toISOString() };
         if (b.endMs !== undefined) patch.end = { dateTime: new Date(b.endMs).toISOString() };
-        if (b.attendees)
-          patch.attendees = b.attendees
+        if (b.attendees) {
+          // Keep guests who stay as Google has them (their answers, your own
+          // entry, rooms); only add the new ones and drop the removed ones.
+          const wanted = b.attendees
             .filter((a) => /.+@.+\..+/.test(a.email) && a.email.toLowerCase() !== acct.email.toLowerCase())
-            .slice(0, 50)
-            .map((a) => ({ email: a.email, ...(a.name ? { displayName: a.name } : {}) }));
+            .slice(0, 50);
+          const want = new Set(wanted.map((a) => a.email.toLowerCase()));
+          const kept = (cur.attendees ?? []).filter(
+            (a) => a.self || a.resource || a.email.toLowerCase() === acct.email.toLowerCase() || want.has(a.email.toLowerCase()),
+          );
+          const have = new Set(kept.map((a) => a.email.toLowerCase()));
+          patch.attendees = [
+            ...kept,
+            ...wanted
+              .filter((a) => !have.has(a.email.toLowerCase()))
+              .map((a) => ({ email: a.email, ...(a.name ? { displayName: a.name } : {}) })),
+          ];
+        }
         if (b.addMeet === true)
           patch.conferenceData = { createRequest: { requestId: crypto.randomUUID(), conferenceSolutionKey: { type: 'hangoutsMeet' } } };
         if (b.addMeet === false) patch.conferenceData = null;
         const guests = !!send || (b.attendees?.length ?? 0) > 0;
         const q = `conferenceDataVersion=1${guests ? '&sendUpdates=all' : ''}`;
         await gfetch(token, `${url}?${q}`, { method: 'PATCH', body: JSON.stringify(patch) });
-        await syncCalendar(db, token, acct);
+        await syncCalendar(db, token, acct).catch((e) => console.error('after update', e));
         return json({ ok: true });
       }
 
@@ -589,7 +610,7 @@ Deno.serve(async (req) => {
             ...(b.addMeet ? { conferenceData: { createRequest: { requestId: crypto.randomUUID(), conferenceSolutionKey: { type: 'hangoutsMeet' } } } } : {}),
           }),
         });
-        await syncCalendar(db, token, acct);
+        await syncCalendar(db, token, acct).catch((e) => console.error('after create', e));
         return json({ ok: true });
       }
     }

@@ -11,7 +11,7 @@ import {
   type SharedSettings,
 } from '../data/types';
 import { cachedInbox, cacheInbox, enqueue, flushOutbox, isNetworkError, outbox } from './offline';
-import { PendingActions, withThread, without } from './pending';
+import { PendingActions, updateThread, withThread, without } from './pending';
 
 function pickApi(): UnioxApi {
   const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
@@ -43,6 +43,8 @@ interface State {
 
   boot(): Promise<void>;
   refresh(): Promise<void>;
+  /** Send what waits in the outbox. */
+  flushQueued(): Promise<void>;
   act(thread: MobileThread, action: ThreadAction, label?: string): Promise<void>;
   /** One action on many threads in one server request (Archive all, Mark all read). */
   actMany(threads: MobileThread[], action: ThreadAction, label?: string): Promise<void>;
@@ -56,6 +58,13 @@ interface State {
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 const pending = new PendingActions();
+let saveChain: Promise<void> = Promise.resolve();
+
+/** Undo an optimistic change after the server refused it. */
+const restore = (thread: MobileThread, action: ThreadAction) =>
+  action.kind === 'archive' || action.kind === 'trash' || action.kind === 'snooze'
+    ? withThread(thread)
+    : updateThread(thread);
 
 export const useStore = create<State>((set, get) => ({
   api: pickApi(),
@@ -81,7 +90,7 @@ export const useStore = create<State>((set, get) => ({
         const [settings] = await Promise.all([api.settings(), get().refresh()]);
         set({ settings });
         api.onChange(() => void get().refresh());
-        void flushOutbox(api.send).then(() => set({ queued: outbox().length }));
+        void get().flushQueued();
       }
     } catch (e) {
       set({ error: (e as Error).message });
@@ -90,16 +99,24 @@ export const useStore = create<State>((set, get) => ({
     }
     window.addEventListener('online', () => {
       set({ online: true });
-      void flushOutbox(get().api.send).then((n) => {
-        set({ queued: outbox().length });
-        if (n) get().showToast({ text: `Sent ${n} queued ${n === 1 ? 'reply' : 'replies'}` });
-      });
+      void get().flushQueued();
       void get().refresh();
     });
     window.addEventListener('offline', () => set({ online: false }));
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && get().me) void get().refresh();
+      if (document.visibilityState !== 'visible' || !get().me) return;
+      void get().refresh();
+      if (outbox().length && navigator.onLine) void get().flushQueued();
     });
+  },
+
+  async flushQueued() {
+    if (!outbox().length) return;
+    const { sent, failed } = await flushOutbox(get().api.send);
+    set({ queued: outbox().length });
+    if (failed.length)
+      get().showToast({ text: `Could not send “${failed[0]}”${failed.length > 1 ? ` and ${failed.length - 1} more` : ''}` });
+    else if (sent) get().showToast({ text: `Sent ${sent} queued ${sent === 1 ? 'reply' : 'replies'}` });
   },
 
   async refresh() {
@@ -113,8 +130,8 @@ export const useStore = create<State>((set, get) => ({
         api.prioritySenders().catch(() => get().prioritySenders),
       ]);
       // Actions still on their way to the server stay applied on top.
-      const threads = pending.applyTo(fetched);
       pending.prune(startedAt);
+      const threads = pending.applyTo(fetched);
       set({ accounts, threads, prioritySenders, error: null });
       cacheInbox(threads);
     } catch (e) {
@@ -161,9 +178,9 @@ export const useStore = create<State>((set, get) => ({
       action.kind === 'archive' || action.kind === 'trash' || action.kind === 'snooze'
         ? without(thread.id)
         : action.kind === 'read'
-          ? withThread({ ...thread, unreadCount: action.read ? 0 : Math.max(1, thread.unreadCount) })
+          ? updateThread({ ...thread, unreadCount: action.read ? 0 : Math.max(1, thread.unreadCount) })
           : action.kind === 'pin'
-            ? withThread({ ...thread, pinned: action.pinned })
+            ? updateThread({ ...thread, pinned: action.pinned })
             : withThread(thread);
     const op = pending.begin(thread.id, patch);
     set({ threads: patch(get().threads) });
@@ -183,7 +200,7 @@ export const useStore = create<State>((set, get) => ({
     } catch (e) {
       // Put back only this thread; other actions made meanwhile stand.
       pending.drop(op);
-      set({ threads: withThread(thread)(get().threads) });
+      set({ threads: restore(thread, action)(get().threads) });
       get().showToast({ text: (e as Error).message || 'Could not update' });
     }
   },
@@ -196,9 +213,9 @@ export const useStore = create<State>((set, get) => ({
       action.kind === 'archive' || action.kind === 'trash' || action.kind === 'snooze'
         ? without(thread.id)
         : action.kind === 'read'
-          ? withThread({ ...thread, unreadCount: action.read ? 0 : Math.max(1, thread.unreadCount) })
+          ? updateThread({ ...thread, unreadCount: action.read ? 0 : Math.max(1, thread.unreadCount) })
           : action.kind === 'pin'
-            ? withThread({ ...thread, pinned: action.pinned })
+            ? updateThread({ ...thread, pinned: action.pinned })
             : withThread(thread);
     const ops = threads.map((t) => {
       const patch = patchFor(t);
@@ -218,7 +235,7 @@ export const useStore = create<State>((set, get) => ({
     for (const o of ops) {
       if (failed.has(o.thread.id)) {
         pending.drop(o.op);
-        list = withThread(o.thread)(list);
+        list = restore(o.thread, action)(list);
       } else pending.settle(o.op);
     }
     set({ threads: list });
@@ -255,11 +272,17 @@ export const useStore = create<State>((set, get) => ({
 
   async saveSettings(patch) {
     set({ settings: { ...get().settings, ...patch } });
-    try {
-      await get().api.saveSettings(patch);
-    } catch (e) {
-      get().showToast({ text: `Settings not saved: ${(e as Error).message}` });
-    }
+    // One save at a time: each reads, merges and writes the whole row, so
+    // overlapping saves (a dragged slider, quick toggles) undid each other.
+    const run = saveChain.then(async () => {
+      try {
+        await get().api.saveSettings(patch);
+      } catch (e) {
+        get().showToast({ text: `Settings not saved: ${(e as Error).message}` });
+      }
+    });
+    saveChain = run;
+    await run;
   },
 
   setAccountFilter(id) {

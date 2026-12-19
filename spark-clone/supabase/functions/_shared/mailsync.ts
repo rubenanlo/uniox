@@ -503,10 +503,16 @@ export function inviteWhen(inv: { startMs: number; endMs: number }, timeZone?: s
 async function wakeSnoozed(db: SupabaseClient, token: string, acct: AccountRow) {
   const { data } = await db
     .from('threads')
-    .select('id, gmail_thread_id')
+    .select('id, gmail_thread_id, label_ids')
     .eq('account_id', acct.id)
     .lte('snooze_until', Date.now());
   for (const t of data ?? []) {
+    // Trashed or spammed since it was snoozed: let it stay gone.
+    const labels = (t.label_ids ?? []) as string[];
+    if (labels.includes('TRASH') || labels.includes('SPAM')) {
+      await db.from('threads').update({ snooze_until: null }).eq('id', t.id);
+      continue;
+    }
     await gfetch(token, `${GMAIL}/threads/${t.gmail_thread_id}/modify`, {
       method: 'POST',
       body: JSON.stringify({ addLabelIds: ['INBOX', 'UNREAD'] }),
