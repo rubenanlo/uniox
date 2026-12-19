@@ -44,6 +44,8 @@ interface State {
   boot(): Promise<void>;
   refresh(): Promise<void>;
   act(thread: MobileThread, action: ThreadAction, label?: string): Promise<void>;
+  /** One action on many threads in one server request (Archive all, Mark all read). */
+  actMany(threads: MobileThread[], action: ThreadAction, label?: string): Promise<void>;
   send(draft: ComposeDraft): Promise<'sent' | 'queued'>;
   saveSettings(patch: Partial<SharedSettings>): Promise<void>;
   setAccountFilter(id: string | null): void;
@@ -184,6 +186,45 @@ export const useStore = create<State>((set, get) => ({
       set({ threads: withThread(thread)(get().threads) });
       get().showToast({ text: (e as Error).message || 'Could not update' });
     }
+  },
+
+  async actMany(threads, action, label) {
+    if (!threads.length) return;
+    if (threads.length === 1) return get().act(threads[0]!, action, label);
+    const { api } = get();
+    const patchFor = (thread: MobileThread) =>
+      action.kind === 'archive' || action.kind === 'trash' || action.kind === 'snooze'
+        ? without(thread.id)
+        : action.kind === 'read'
+          ? withThread({ ...thread, unreadCount: action.read ? 0 : Math.max(1, thread.unreadCount) })
+          : action.kind === 'pin'
+            ? withThread({ ...thread, pinned: action.pinned })
+            : withThread(thread);
+    const ops = threads.map((t) => {
+      const patch = patchFor(t);
+      return { thread: t, patch, op: pending.begin(t.id, patch) };
+    });
+    set({ threads: ops.reduce((list, o) => o.patch(list), get().threads) });
+    if (label) get().showToast({ text: label });
+    let failed: Set<string>;
+    try {
+      failed = new Set((await api.actMany(threads.map((t) => t.id), action)).failed);
+    } catch (e) {
+      failed = new Set(threads.map((t) => t.id));
+      get().showToast({ text: (e as Error).message || 'Could not update' });
+    }
+    // Put back only the threads that did not change; the rest stand.
+    let list = get().threads;
+    for (const o of ops) {
+      if (failed.has(o.thread.id)) {
+        pending.drop(o.op);
+        list = withThread(o.thread)(list);
+      } else pending.settle(o.op);
+    }
+    set({ threads: list });
+    if (failed.size && failed.size < threads.length)
+      get().showToast({ text: `${failed.size} of ${threads.length} could not be updated. Try again` });
+    void get().refresh();
   },
 
   async send(draft) {

@@ -75,6 +75,8 @@ export interface UnioxApi {
   folder(name: Folder, opts?: { accountId?: string; limit?: number }): Promise<MobileThread[]>;
   thread(id: string): Promise<{ thread: MobileThread; messages: MobileMessage[] }>;
   act(threadId: string, action: ThreadAction): Promise<void>;
+  /** The same action on many threads (Archive all, Mark all read). Returns the ids that failed. */
+  actMany(threadIds: string[], action: ThreadAction): Promise<{ failed: string[] }>;
   send(draft: ComposeDraft): Promise<void>;
 
   events(fromMs: number, toMs: number): Promise<MobileEvent[]>;

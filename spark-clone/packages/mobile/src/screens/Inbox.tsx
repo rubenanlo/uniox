@@ -112,7 +112,7 @@ function BundleList({ bundle }: { bundle: Category }) {
 }
 
 function InboxMain() {
-  const { threads, accounts, loading, refresh, api, settings, act, showToast } = useStore();
+  const { threads, accounts, loading, refresh, api, settings, act, actMany } = useStore();
   const now = useNow();
   const [unreadOnly, setUnreadOnly] = useState(false);
   /** Accounts shown; empty means all of them. */
@@ -312,9 +312,8 @@ function InboxMain() {
   const { pull, refreshing } = usePullRefresh(screenRef, pullRefresh);
 
   const archiveAll = (b: (typeof lists)[number]) => {
-    for (const t of b.items) void act(t, { kind: 'archive' });
     setStack(null);
-    showToast({ text: `Archived ${b.items.length} ${b.label.toLowerCase()}` });
+    void actMany(b.items, { kind: 'archive' }, `Archived ${b.items.length} ${b.label.toLowerCase()}`);
   };
 
   const sentence: ReactNode = (
@@ -586,7 +585,7 @@ function InboxMain() {
                   action={{
                     label: 'Mark read',
                     run: () => {
-                      for (const t of unread) void act(t, { kind: 'read', read: true });
+                      void actMany(unread, { kind: 'read', read: true });
                     },
                   }}
                 />

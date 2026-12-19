@@ -8,7 +8,7 @@ import { useStore } from '../lib/store';
 
 /** The ⌥⌘N island on the phone: unread mail as glass cards, or the whole inbox. */
 export function Notifications() {
-  const { threads, accounts, act } = useStore();
+  const { threads, accounts, actMany } = useStore();
   const [mode, setMode] = useState<'unread' | 'inbox'>('unread');
   const [acct, setAcct] = useState<string | null>(null);
   const list = threads
@@ -38,9 +38,10 @@ export function Notifications() {
             className="navbtn g"
             aria-label="Mark all read"
             onClick={() =>
-              list
-                .filter((t) => t.unreadCount)
-                .forEach((t) => void act(t, { kind: 'read', read: true }))
+              void actMany(
+                list.filter((t) => t.unreadCount),
+                { kind: 'read', read: true },
+              )
             }
           >
             <Check size={20} />
