@@ -32,7 +32,7 @@ export function AskSheet({
   thread?: MobileThread;
   onClose: () => void;
 }) {
-  const { api, threads, act, showToast } = useStore();
+  const { api, threads, actMany } = useStore();
   const [answer, setAnswer] = useState<{ q: string; body: ReactNode | null } | null>(null);
   const [input, setInput] = useState('');
   useEffect(() => {
@@ -68,8 +68,7 @@ export function AskSheet({
           <div className="ask-acts">
             <button
               onClick={() => {
-                for (const t of clearable) void act(t, { kind: 'archive' });
-                showToast({ text: `Archived ${clearable.length} emails` });
+                void actMany(clearable, { kind: 'archive' }, `Archived ${clearable.length} emails`);
                 onClose();
               }}
             >

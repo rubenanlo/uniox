@@ -102,14 +102,38 @@ export class GoogleError extends Error {
   }
 }
 
+/** Waits before retry n (0-based) after Google said "slow down": 0.5s, 1s, 2s, 4s, plus jitter. */
+const RETRY_WAITS = 4;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Google answers 429 (and sometimes 403 rateLimitExceeded/userRateLimitExceeded)
+ * when one user has too many requests in flight. Nothing was done, so the call
+ * is safe to repeat after a short wait.
+ */
+function isRateLimit(status: number, text: string): boolean {
+  return status === 429 || (status === 403 && /rateLimitExceeded|userRateLimitExceeded/.test(text));
+}
+
 export async function gfetch<T>(token: string, url: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(url, {
-    ...init,
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) },
-  });
-  if (!res.ok) throw new GoogleError(res.status, `${init.method ?? 'GET'} ${url.split('?')[0]}: ${res.status} ${await res.text()}`);
-  if (res.status === 204) return undefined as T;
-  return await res.json();
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, {
+      ...init,
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) },
+    });
+    if (res.ok) {
+      if (res.status === 204) return undefined as T;
+      return await res.json();
+    }
+    const text = await res.text();
+    if (attempt < RETRY_WAITS && isRateLimit(res.status, text)) {
+      const after = Number(res.headers.get('retry-after'));
+      const wait = after > 0 ? Math.min(after * 1000, 10_000) : 500 * 2 ** attempt + Math.random() * 250;
+      await sleep(wait);
+      continue;
+    }
+    throw new GoogleError(res.status, `${init.method ?? 'GET'} ${url.split('?')[0]}: ${res.status} ${text}`);
+  }
 }
 
 export const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me';
