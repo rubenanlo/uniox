@@ -13,7 +13,8 @@ import { back, go, useRoute } from '../lib/router';
 import { openSearch } from '../lib/search';
 import { describeSlots, freeSlots } from '../lib/slots';
 import { useStore } from '../lib/store';
-import { replyTo, reSubject } from './Thread';
+import { replyTo } from '../lib/recipients';
+import { reSubject } from './Thread';
 import './composer.css';
 
 function parseAddrs(s: string): Address[] {

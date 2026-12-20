@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { MobileMessage } from '../src/data/types';
-import { myEmails, nameList, recipientChange, replyAllCc, threadCast } from '../src/lib/recipients';
+import {
+  myEmails,
+  nameList,
+  recipientChange,
+  replyAllCc,
+  replyTo,
+  threadCast,
+} from '../src/lib/recipients';
 
 const a = (name: string) => ({ name, email: `${name.toLowerCase()}@x.org` });
 const msg = (p: Partial<MobileMessage>): MobileMessage => ({
@@ -50,5 +57,24 @@ describe('recipients', () => {
     expect(nameList(['A'])).toBe('A');
     expect(nameList(['A', 'B', 'C'])).toBe('A, B and C');
     expect(nameList(['A', 'B', 'C', 'D'])).toBe('A, B and 2 others');
+  });
+});
+
+describe('replyTo', () => {
+  const list = { name: 'Team list', email: 'team@x.org' };
+  it('answers the sender when there is no Reply-To', () => {
+    expect(replyTo(msg({ from: a('Lorena'), to: [me] }))).toEqual([a('Lorena')]);
+  });
+  it('answers the Reply-To address instead of the sender', () => {
+    expect(replyTo(msg({ from: a('Lorena'), to: [me], replyTo: [list] }))).toEqual([list]);
+  });
+  it('keeps the original recipients on your own message', () => {
+    expect(replyTo(msg({ from: me, fromMe: true, to: [a('Marta')], replyTo: [list] }))).toEqual([
+      a('Marta'),
+    ]);
+  });
+  it('reply all copies the others but not the Reply-To twice', () => {
+    const m = msg({ from: a('Lorena'), to: [me, list], cc: [a('Marta')], replyTo: [list] });
+    expect(replyAllCc(m, replyTo(m), new Set([me.email]))).toEqual([a('Marta')]);
   });
 });
