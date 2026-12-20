@@ -1,12 +1,13 @@
 import type { Address } from '@app/shared';
 import { filesTooBig, OutFiles, useFilePick } from '../components/Files';
 import { ArrowUp, CalendarClock, ChevronDown, Mic, Paperclip, X } from 'lucide-react';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { MobileMessage, MobileThread } from '../data/types';
 import { ParticleOrb } from '../components/ParticleOrb';
 import { RichBody, type RichBodyHandle, textToHtml } from '../components/RichBody';
 import { AiMark, Spinner } from '../components/ui';
 import { clearKeptDraft, keepDraft, takeKeptDraft } from '../lib/draftKeep';
+import { cachedThread } from '../lib/offline';
 import { clock12, displayName, firstName } from '../lib/format';
 import { back, go, useRoute } from '../lib/router';
 import { openSearch } from '../lib/search';
@@ -27,14 +28,23 @@ const QUICK = ['Shorter', 'Warmer', 'More formal', 'Fix grammar', 'Translate to 
 
 export function Composer() {
   const { api, accounts, send, showToast } = useStore();
-  const q = useRoute().query;
+  const route = useRoute().query;
+  // A draft set aside from the island (to look at the Inbox, Calendar or
+  // Search) comes back when the composer is opened again.
+  const [kept] = useState(() => takeKeptDraft(route.toString()));
+  // A plain Write that resumes a kept reply or forward acts on that thread
+  // again, so the reply stays in its conversation and a Gmail draft is removed.
+  const q = useMemo(
+    () => (kept?.query && !route.toString() ? new URLSearchParams(kept.query) : route),
+    [kept, route],
+  );
   const replyId = q.get('reply') ?? q.get('forward');
   const forward = q.has('forward');
   const [ctx, setCtx] = useState<{ thread: MobileThread; messages: MobileMessage[] } | null>(null);
-  // A draft set aside from the island (to look at the Inbox, Calendar or
-  // Search) comes back when the composer is opened again.
-  const [kept] = useState(() => takeKeptDraft(q.toString()));
-  const [accountId, setAccountId] = useState(kept?.accountId || (accounts[0]?.id ?? ''));
+  const [pickedAccount, setAccountId] = useState(kept?.accountId || '');
+  // Until one is picked, the first account; accounts can arrive after the
+  // composer opened (slow start, offline boot).
+  const accountId = pickedAccount || accounts[0]?.id || '';
   const [to, setTo] = useState<Address[]>(kept?.to ?? []);
   const [cc, setCc] = useState<Address[]>(kept?.cc ?? []);
   const [bcc, setBcc] = useState<Address[]>(kept?.bcc ?? []);
@@ -57,11 +67,21 @@ export function Composer() {
   const bodyRef = useRef<RichBodyHandle>(null);
 
   // Load the thread being answered and prefill.
+  // Prefill runs once per thread: the store hands out a new accounts list on
+  // every refresh (app back from the background, realtime change), and
+  // re-running would reset what was typed and repeat the forwarded text.
+  const prefilled = useRef<string | null>(null);
   useEffect(() => {
-    if (!replyId) return;
+    if (!replyId || prefilled.current === replyId) return;
     let live = true;
-    void api.thread(replyId).then((d) => {
+    const load = api.thread(replyId).catch((e) => {
+      const cached = cachedThread(replyId);
+      if (cached) return cached;
+      throw e;
+    });
+    void load.then((d) => {
       if (!live) return;
+      prefilled.current = replyId;
       setCtx(d);
       if (kept) return; // the kept draft already holds the prefill
       setAccountId(d.thread.accountId);
@@ -75,7 +95,7 @@ export function Composer() {
         );
       } else {
         setSubject(reSubject(d.thread.subject));
-        const me = accounts.find((a) => a.id === d.thread.accountId)?.email;
+        const me = useStore.getState().accounts.find((a) => a.id === d.thread.accountId)?.email;
         setTo(replyTo(last));
         if (q.has('all') && last) {
           const others = [...last.to, ...last.cc].filter(
@@ -85,16 +105,19 @@ export function Composer() {
           if (others.length) setCcOpen(true);
         }
       }
-    });
+    }, (e) => live && showToast({ text: `Could not load the email: ${(e as Error).message}` }));
     return () => {
       live = false;
     };
-  }, [api, replyId, forward, accounts, q, kept]);
+  }, [api, replyId, forward, q, kept, showToast]);
 
   // A Gmail draft opened from the Drafts folder: its own recipients, subject
   // and text win over the reply prefill, and sending removes the draft.
   const draftRef = q.get('draft');
-  const [gmailDraftId, setGmailDraftId] = useState<string | undefined>();
+  // A resumed (kept) draft skips the load below, so it keeps the id from the link.
+  const [gmailDraftId, setGmailDraftId] = useState<string | undefined>(() =>
+    kept && draftRef ? draftRef.split(':')[1] : undefined,
+  );
   useEffect(() => {
     if (!draftRef || kept) return;
     const [acct, id] = draftRef.split(':');
@@ -205,7 +228,7 @@ export function Composer() {
   };
   const canSend =
     recipients.length > 0 &&
-    (body.trim().length > 0 || pick.files.length > 0) &&
+    (body.trim().length > 0 || subject.trim().length > 0 || pick.files.length > 0) &&
     !!accountId &&
     !filesTooBig(pick.files);
 

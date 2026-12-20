@@ -62,3 +62,7 @@ export const without = (threadId: string): Patch => (list) => list.filter((t) =>
 /** Put this version of the thread in the list, replacing any copy, newest first. */
 export const withThread = (thread: MobileThread): Patch => (list) =>
   [...list.filter((t) => t.id !== thread.id), thread].sort((a, b) => b.lastMessageAt - a.lastMessageAt);
+
+/** Change the thread only where the list already holds it (a folder thread stays out of the Inbox). */
+export const updateThread = (thread: MobileThread): Patch => (list) =>
+  list.some((t) => t.id === thread.id) ? list.map((t) => (t.id === thread.id ? thread : t)) : list;

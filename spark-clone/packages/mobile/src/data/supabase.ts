@@ -157,8 +157,13 @@ export function supabaseApi(url: string, anonKey: string): UnioxApi {
     });
     if (error) {
       // Surface the server's message instead of a generic "non-2xx".
-      const ctx = (error as { context?: Response }).context;
-      const detail = ctx ? await ctx.json().catch(() => null) : null;
+      // A request that never reached the server reads as a network error,
+      // so sends wait in the outbox instead of failing.
+      if ((error as { name?: string }).name === 'FunctionsFetchError')
+        throw new TypeError('network error');
+      const ctx = (error as { context?: unknown }).context;
+      const detail =
+        ctx instanceof Response ? await ctx.json().catch(() => null) : null;
       throw new Error(detail?.error ?? error.message);
     }
     return data as T;

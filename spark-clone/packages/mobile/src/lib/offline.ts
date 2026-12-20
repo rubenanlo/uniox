@@ -76,19 +76,38 @@ export function dequeue(id: string) {
   );
 }
 
-/** Sends everything queued; keeps what still fails. Returns how many went out. */
-export async function flushOutbox(send: (d: ComposeDraft) => Promise<void>): Promise<number> {
-  let sent = 0;
-  for (const item of outbox()) {
+let flushing: Promise<{ sent: number; failed: string[] }> | null = null;
+
+/**
+ * Sends everything queued, one flush at a time (iOS fires several "online"
+ * events when the signal flaps; two flushes would send a reply twice).
+ * A network failure stops and keeps the rest for later; any other failure
+ * drops that one item so it cannot block the queue, and reports its subject.
+ */
+export function flushOutbox(
+  send: (d: ComposeDraft) => Promise<void>,
+): Promise<{ sent: number; failed: string[] }> {
+  flushing ??= (async () => {
+    let sent = 0;
+    const failed: string[] = [];
     try {
-      await send(item.draft);
-      dequeue(item.id);
-      sent++;
-    } catch {
-      break;
+      for (const item of outbox()) {
+        try {
+          await send(item.draft);
+          dequeue(item.id);
+          sent++;
+        } catch (e) {
+          if (isNetworkError(e)) break;
+          dequeue(item.id);
+          failed.push(item.draft.subject || '(no subject)');
+        }
+      }
+    } finally {
+      flushing = null;
     }
-  }
-  return sent;
+    return { sent, failed };
+  })();
+  return flushing;
 }
 
 export const isNetworkError = (e: unknown) =>

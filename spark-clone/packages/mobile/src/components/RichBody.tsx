@@ -323,15 +323,13 @@ export const RichBody = forwardRef<
         data-placeholder={placeholder}
         onInput={emit}
         onPaste={(e) => {
-          // Keep pasted structure (bold, links, lists) but drop fonts, colours and sizes.
-          const html = e.clipboardData.getData("text/html");
-          const text = e.clipboardData.getData("text/plain");
+          const frag = pastedHtml(e.clipboardData);
+          // Nothing we can read (iOS sometimes hands over only its own types):
+          // let the browser paste it itself rather than swallowing it.
+          if (frag === null) return;
           e.preventDefault();
-          document.execCommand(
-            "insertHTML",
-            false,
-            html ? cleanHtml(html) : textToHtml(text),
-          );
+          insertHtml(frag);
+          emit();
         }}
       />
       {createPortal(
@@ -402,6 +400,84 @@ export const RichBody = forwardRef<
     </>
   );
 });
+
+const URL_RE = /\b((?:https?:\/\/|www\.)[^\s<>"']+[^\s<>"'.,;:!?)\]])/gi;
+
+/** Plain text as editor paragraphs, with web addresses made into links. */
+export function linkedTextToHtml(text: string): string {
+  return text
+    .split("\n")
+    .map((l) => {
+      if (!l) return "<div><br></div>";
+      let out = "";
+      let last = 0;
+      for (const m of l.matchAll(URL_RE)) {
+        const url = m[0];
+        const at = m.index ?? 0;
+        const href = /^www\./i.test(url) ? `https://${url}` : url;
+        out += escapeHtml(l.slice(last, at)) + `<a href="${escapeHtml(href).replace(/"/g, "&quot;")}">${escapeHtml(url)}</a>`;
+        last = at + url.length;
+      }
+      return `<div>${out + escapeHtml(l.slice(last))}</div>`;
+    })
+    .join("");
+}
+
+/**
+ * What a paste should put in the body: the formatted HTML when it holds any
+ * text, else the plain text (web addresses linked), else a bare link
+ * (text/uri-list, which is all iOS gives for some copied links). Null when
+ * none of those can be read.
+ */
+export function pastedHtml(data: Pick<DataTransfer, "getData"> | null): string | null {
+  if (!data) return null;
+  const get = (t: string) => {
+    try {
+      return data.getData(t) ?? "";
+    } catch {
+      return "";
+    }
+  };
+  const html = get("text/html");
+  if (html) {
+    const clean = cleanHtml(html);
+    const probe = document.createElement("div");
+    probe.innerHTML = clean;
+    if ((probe.textContent ?? "").trim()) return clean;
+  }
+  const text = get("text/plain");
+  if (text.trim()) return linkedTextToHtml(text);
+  const uri = get("text/uri-list")
+    .split(/\r?\n/)
+    .find((l) => l.trim() && !l.startsWith("#"));
+  if (uri) return linkedTextToHtml(uri.trim());
+  return null;
+}
+
+/** Insert HTML at the caret; falls back to a manual insert where insertHTML is missing. */
+function insertHtml(html: string) {
+  const ok = (() => {
+    try {
+      return document.execCommand("insertHTML", false, html);
+    } catch {
+      return false;
+    }
+  })();
+  if (ok) return;
+  const s = document.getSelection();
+  if (!s || !s.rangeCount) return;
+  const r = s.getRangeAt(0);
+  r.deleteContents();
+  const frag = r.createContextualFragment(html);
+  const lastNode = frag.lastChild;
+  r.insertNode(frag);
+  if (lastNode) {
+    r.setStartAfter(lastNode);
+    r.collapse(true);
+    s.removeAllRanges();
+    s.addRange(r);
+  }
+}
 
 function closestIn(root: HTMLElement, tag: string): HTMLElement | null {
   const s = document.getSelection();
