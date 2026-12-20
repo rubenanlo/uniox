@@ -364,3 +364,35 @@ mark { background: color-mix(in srgb, var(--priority) 28%, transparent); color: 
   transform-origin: 0 0;
   background: #fff;
 }
+
+/* Shown by CrashBoundary instead of a blank page. */
+.crash {
+  min-height: 100dvh;
+  padding: calc(env(safe-area-inset-top) + 48px) 24px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: #f6f5f2;
+  color: #1c1c1e;
+  font: 16px/1.4 -apple-system, system-ui, sans-serif;
+}
+.crash h1 { font-size: 22px; margin: 0; }
+.crash pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 13px;
+  background: #fff;
+  border-radius: 12px;
+  padding: 12px;
+  margin: 0;
+}
+.crash button {
+  align-self: flex-start;
+  border: 0;
+  border-radius: 999px;
+  padding: 10px 20px;
+  font: inherit;
+  font-weight: 600;
+  background: #1c1c1e;
+  color: #fff;
+}
