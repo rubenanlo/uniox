@@ -385,6 +385,7 @@ export async function syncThread(
       from_addr: m.from,
       to_addrs: m.to,
       cc_addrs: m.cc,
+      reply_to_addrs: m.replyTo,
       date: m.date,
       snippet: m.snippet,
       html: m.html,

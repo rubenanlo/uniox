@@ -38,6 +38,7 @@ import {
   nameList,
   recipientChange,
   replyAllCc,
+  replyTo,
   threadCast,
 } from '../lib/recipients';
 import { back, go } from '../lib/router';
@@ -313,10 +314,6 @@ export function ThreadScreen({ id }: { id: string }) {
 }
 
 export const reSubject = (s: string) => (/^re:/i.test(s) ? s : `Re: ${s}`);
-export function replyTo(m: MobileMessage | undefined) {
-  if (!m) return [];
-  return m.fromMe ? m.to : m.from ? [m.from] : [];
-}
 
 function LayoutToggle({
   layout,

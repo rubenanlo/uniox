@@ -99,6 +99,18 @@ export function nameList(names: string[]): string {
 }
 
 /** Everyone else on the last message, for Reply all: its To and Cc minus the user and the To. */
+/**
+ * Who a reply goes to: on your own message the people you wrote to; otherwise
+ * the Reply-To addresses when the sender set them (mailing lists, no-reply
+ * senders, someone writing for a colleague), as Gmail does, else the sender.
+ */
+export function replyTo(m: MobileMessage | undefined) {
+  if (!m) return [];
+  if (m.fromMe) return m.to;
+  if (m.replyTo?.length) return m.replyTo;
+  return m.from ? [m.from] : [];
+}
+
 export function replyAllCc(last: MobileMessage | undefined, to: Address[], mine: Set<string>) {
   if (!last) return [];
   const skip = new Set([...mine, ...to.map(key)]);

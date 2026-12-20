@@ -54,6 +54,8 @@ export interface MobileMessage {
   from: Address | null;
   to: Address[];
   cc: Address[];
+  /** The Reply-To header, when the sender asked for replies to go elsewhere. */
+  replyTo?: Address[];
   date: number;
   snippet: string;
   /** Sanitized server-side and again on render. */

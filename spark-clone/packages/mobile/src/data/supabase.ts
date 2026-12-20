@@ -42,6 +42,8 @@ interface MessageRow {
   from_addr: MobileMessage['from'];
   to_addrs: MobileMessage['to'];
   cc_addrs: MobileMessage['cc'];
+  /** Absent until the reply_to migration has run. */
+  reply_to_addrs?: Address[] | null;
   date: number;
   snippet: string;
   html: string | null;
@@ -101,6 +103,7 @@ export const toMessage = (r: MessageRow): MobileMessage => {
   from: r.from_addr,
   to: r.to_addrs ?? [],
   cc: r.cc_addrs ?? [],
+  ...(r.reply_to_addrs?.length ? { replyTo: r.reply_to_addrs } : {}),
   date: Number(r.date),
   snippet: r.snippet,
   html: r.html,

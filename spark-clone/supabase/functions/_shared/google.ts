@@ -231,6 +231,8 @@ export interface ParsedMessage {
   from: Addr | null;
   to: Addr[];
   cc: Addr[];
+  /** Reply-To header: where replies go instead of From (lists, no-reply senders, assistants). */
+  replyTo: Addr[];
   rfcMessageId: string | null;
   references: string | null;
   headers: Map<string, string>;
@@ -270,6 +272,7 @@ export function parseMessage(m: GmailMessage): ParsedMessage {
     from: parseAddrs(headers.get('from'))[0] ?? null,
     to: parseAddrs(headers.get('to')),
     cc: parseAddrs(headers.get('cc')),
+    replyTo: parseAddrs(headers.get('reply-to')),
     rfcMessageId: headers.get('message-id') ?? null,
     references: headers.get('references') ?? null,
     headers,
