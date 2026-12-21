@@ -1,5 +1,5 @@
-/* Horizon Home: a calm sky with the greeting, the day as one line above the
-   tab bar, and the AI cards fanned out of "Brief me" on demand. Ambient motion
+/* Horizon Home: a calm sky with the greeting, the day as one line, and
+   Brief me, which opens the morning brief sheet (components/brief.css). Ambient motion
    only runs while the app is visible (.hz-idle pauses it). */
 .hz { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden;
   padding-top: var(--safe-top); padding-bottom: calc(18px + var(--safe-bottom)); touch-action: pan-x; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -24,8 +24,7 @@
 /* A small red dot marks the notifications words. */
 .hz-alert::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; vertical-align: 2px; background: var(--danger); }
 .hz-head { position: relative; z-index: 2; text-align: center; padding: 0 24px; flex: none;
-  margin-top: 44px; transition: margin-top .6s cubic-bezier(.34,1.4,.5,1); }
-.hz.fanned .hz-head { margin-top: 28px; }
+  margin-top: 44px; }
 .hz-head .greet { font-size: 30px; letter-spacing: -.02em; margin-top: 8px; color: var(--muted); line-height: 1.15; }
 .hz-head .greet b { color: var(--ink); font-weight: 600; text-transform: capitalize; }
 .hz-head .sub { margin-top: 6px; color: var(--muted); font-size: 15px; }
@@ -40,9 +39,9 @@
 /* Pull down to search: the page follows the finger (--pull) and a glass bubble grows under the navbar. */
 .hz-head, .hz-mid, .hz-brief { translate: 0 var(--pull, 0px); }
 /* Spring back on release; each list keeps the element's own transitions. */
-.hz:not(.pulling) .hz-head { transition: margin-top .6s cubic-bezier(.34,1.4,.5,1), translate .45s cubic-bezier(.34,1.4,.5,1); }
+.hz:not(.pulling) .hz-head { transition: translate .45s cubic-bezier(.34,1.4,.5,1); }
 .hz:not(.pulling) .hz-mid { transition: translate .45s cubic-bezier(.34,1.4,.5,1); }
-.hz:not(.pulling) .hz-brief { transition: width .46s cubic-bezier(.2,.9,.3,1), transform .5s cubic-bezier(.34,1.4,.5,1), opacity .25s, translate .45s cubic-bezier(.34,1.4,.5,1); }
+.hz:not(.pulling) .hz-brief { transition: transform .5s cubic-bezier(.34,1.4,.5,1), opacity .25s, translate .45s cubic-bezier(.34,1.4,.5,1); }
 .hz-pull { position: absolute; left: 50%; top: calc(var(--safe-top) + 58px); z-index: 6; width: 44px; height: 44px; margin-left: -22px; border-radius: 22px;
   display: grid; place-items: center; color: var(--accent); opacity: 0; transform: translateY(-24px) scale(.6); pointer-events: none;
   transition: opacity .25s, transform .45s cubic-bezier(.34,1.4,.5,1), background .2s, color .2s; }
@@ -50,41 +49,7 @@
 .hz-pull.ready { background: var(--accent); color: var(--on-accent, #fff); border-color: transparent; }
 
 .hz-mid { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; z-index: 2; }
-.hz-cards { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 8px 26px 10px; scrollbar-width: none; }
-.hz-cards::-webkit-scrollbar { display: none; }
-.hz-card { position: relative; overflow: hidden; flex: 0 0 min(300px, 80vw); scroll-snap-align: center; border-radius: 22px; padding: 14px 16px; }
-.hz-card .hd { display: flex; align-items: center; gap: 10px; }
-.hz-card .hd b { font-size: 15px; flex: 1; }
-.hz-row { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 12px; text-align: left; }
-.hz-row .bar { width: 4px; align-self: stretch; border-radius: 2px; flex: none; }
-.hz-row .tx { flex: 1; min-width: 0; }
-.hz-row .tx b { display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hz-row .tx span { display: block; font-size: 13.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hz-card .empty { font-size: 14px; color: var(--muted); margin-top: 10px; }
-.hz-card .sheen { position: absolute; inset: -20% auto -20% 0; width: 45%; pointer-events: none;
-  transform: translateX(-140%) skewX(-18deg); background: linear-gradient(90deg, transparent, rgb(255 255 255 / .45), transparent); }
-.hz-dots { display: flex; justify-content: center; gap: 6px; height: 6px; margin-bottom: 4px; }
-.hz-dots i { width: 6px; height: 6px; border-radius: 3px; background: color-mix(in oklab, var(--ink) 20%, transparent);
-  transition: background .2s, width .3s cubic-bezier(.34,1.4,.5,1); }
-.hz-dots i.on { background: var(--ink); width: 16px; }
-
 .hz-brief { position: relative; z-index: 4; align-self: center; flex: none; margin: 10px 0 64px; display: flex; align-items: center; gap: 8px;
   padding: 8px 15px 8px 9px; border-radius: 999px; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden;
-  transition: width .46s cubic-bezier(.2,.9,.3,1), transform .5s cubic-bezier(.34,1.4,.5,1), opacity .25s; }
-.hz-lbs { display: grid; flex: 1; min-width: 0; }
-.hz-lb { grid-area: 1 / 1; justify-self: start; white-space: nowrap;
-  transition: opacity .28s ease, transform .46s cubic-bezier(.2,.9,.3,1), filter .28s ease; }
-.hz-lb.in { opacity: 1; transform: none; filter: none; }
-.hz-lb.up { opacity: 0; transform: translateY(-12px); filter: blur(4px); }
-.hz-lb.down { opacity: 0; transform: translateY(12px); filter: blur(4px); }
-.hz-lb.notrans { transition: none; }
-
-
-/* Ask anything card: a small chat box and three starters */
-.hz-chat { width: 100%; min-width: 0; display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
-.hz-chat form { width: 100%; min-width: 0; flex: none; display: flex; align-items: center; gap: 6px; height: 42px; padding: 0 4px 0 14px; border-radius: 21px;
-  background: color-mix(in srgb, var(--surface) 70%, transparent); border: 1px solid color-mix(in oklch, var(--ink) 10%, transparent); }
-.hz-chat input { flex: 1; min-width: 0; width: 0; font-size: 16px; }
-.hz-chat form button { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--accent); }
-.hz-chat .chip { padding: 6px 11px; border-radius: 99px; font-size: 12.5px; font-weight: 600; color: var(--accent);
-  border: 1px solid color-mix(in oklch, var(--accent) 35%, transparent); }
+  transition: transform .5s cubic-bezier(.34,1.4,.5,1), opacity .25s; }
+.hz-brief:active { scale: .96; }

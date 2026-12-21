@@ -1225,6 +1225,10 @@ void app.whenReady().then(() => {
       mainWindow.webContents.send('delta', { kind: 'cloud-prefs', prefs });
       return true;
     },
+    notion: async () => ({
+      token: credentials!.getNotionToken(),
+      me: ((await bridge!.query('settings:get', { key: 'aiNotionAssignee' })) as string) || null,
+    }),
   });
   void cloudSync.start().catch(() => {});
   // Emails kept in the ⌥⌘N list come back after a restart.

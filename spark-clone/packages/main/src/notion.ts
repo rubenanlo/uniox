@@ -98,8 +98,9 @@ function cardSource(props: Json): KanbanSource | null {
 }
 
 // The board rarely changes second-to-second; a short cache absorbs the
-// renderer's poll + open-view refetches without hammering the API.
-let boardCache: { board: KanbanBoard; at: number } | null = null;
+// renderer's poll + open-view refetches without hammering the API. Keyed by
+// token: the phone's server runs this code for more than one person.
+const boardCache = new Map<string, { board: KanbanBoard; at: number }>();
 const BOARD_CACHE_MS = 60_000;
 
 /** Names on every people-type property whose name says who does the task. */
@@ -123,7 +124,8 @@ async function statusOptions(token: string): Promise<string[]> {
 }
 
 export async function fetchBoard(token: string): Promise<KanbanBoard> {
-  if (boardCache && Date.now() - boardCache.at < BOARD_CACHE_MS) return boardCache.board;
+  const hit = boardCache.get(token);
+  if (hit && Date.now() - hit.at < BOARD_CACHE_MS) return hit.board;
 
   const pages: Json[] = [];
   let cursor: string | undefined;
@@ -200,7 +202,7 @@ export async function fetchBoard(token: string): Promise<KanbanBoard> {
     fetchedAt: Date.now(),
     ...(statuses.length ? { statuses } : {}),
   };
-  boardCache = { board, at: Date.now() };
+  boardCache.set(token, { board, at: Date.now() });
   return board;
 }
 
@@ -210,7 +212,7 @@ export async function setPageStatus(token: string, pageId: string, status: strin
     method: 'PATCH',
     body: JSON.stringify({ properties: { Status: { status: { name: status } } } }),
   });
-  boardCache = null;
+  boardCache.delete(token);
 }
 
 function blockOf(b: Json): NotionBlock | null {
@@ -444,12 +446,13 @@ async function pageDebrief(token: string, id: string) {
   return debriefOf(top, kids);
 }
 
-let projectsCache: { list: ProjectDebrief[]; at: number } | null = null;
+const projectsCache = new Map<string, { list: ProjectDebrief[]; at: number }>();
 const PROJECTS_CACHE_MS = 5 * 60_000;
 
 /** Active projects with their Daily brief, read from each project page in parallel. */
 export async function fetchProjectDebriefs(token: string): Promise<ProjectDebrief[]> {
-  if (projectsCache && Date.now() - projectsCache.at < PROJECTS_CACHE_MS) return projectsCache.list;
+  const hit = projectsCache.get(token);
+  if (hit && Date.now() - hit.at < PROJECTS_CACHE_MS) return hit.list;
   const body = await notionFetch(token, `/data_sources/${PROJECTS_DATA_SOURCE}/query`, {
     method: 'POST',
     body: JSON.stringify({
@@ -474,6 +477,6 @@ export async function fetchProjectDebriefs(token: string): Promise<ProjectDebrie
       };
     }),
   );
-  projectsCache = { list, at: Date.now() };
+  projectsCache.set(token, { list, at: Date.now() });
   return list;
 }

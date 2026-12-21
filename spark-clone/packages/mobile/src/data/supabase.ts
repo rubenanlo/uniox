@@ -494,6 +494,11 @@ export function supabaseApi(url: string, anonKey: string): UnioxApi {
     async assistant(history) {
       return (await fn<{ text: string }>('ai', { task: 'assistant', history })).text;
     },
+    brief: (make) => fn('brief', { task: make ? 'make' : 'get' }),
+    setTaskStatus: async (taskId, status) => {
+      await fn('brief', { task: 'setStatus', taskId, status });
+    },
+    nudgeDraft: (taskIds) => fn('brief', { task: 'nudge', taskIds }),
     aiKey: () => fn('ai', { task: 'keyStatus' }),
     setAiKey: (key) => fn('ai', { task: 'setKey', key }),
     async clearAiKey() {

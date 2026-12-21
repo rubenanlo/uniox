@@ -9,6 +9,8 @@ import {
   type MobileEvent,
   type MobileMessage,
   type MobileThread,
+  type MoveTask,
+  type MorningBrief,
   type SharedSettings,
 } from './types';
 
@@ -401,6 +403,132 @@ function eventsAround(): MobileEvent[] {
     .map((e) => (e.id in answers ? { ...e, myAnswer: answers[e.id]! } : e));
 }
 
+
+/* ───────────── Morning brief ───────────── */
+
+const NOTION = 'https://www.notion.so/';
+function task(
+  id: string,
+  title: string,
+  project: string,
+  extra: Partial<MoveTask> & Pick<MoveTask, 'why'>,
+): MoveTask {
+  return {
+    id,
+    url: NOTION + id.replace(/-/g, ''),
+    title,
+    status: 'In progress',
+    project,
+    due: '',
+    tone: null,
+    high: false,
+    requestedBy: null,
+    assignees: [],
+    health: 'ok',
+    urgent: false,
+    ...extra,
+  };
+}
+const taskStatus: Record<string, string> = {};
+
+function mockMoves() {
+  const you = [
+    task('5b1e0c2a-0000-4000-8000-000000000001', 'Review the SDSN15 speaker list', 'SDSN15', {
+      status: 'Review requested',
+      requestedBy: 'Helen Kim',
+      why: 'Helen asked for your review',
+      health: 'risk',
+    }),
+    task('5b1e0c2a-0000-4000-8000-000000000002', 'Approve the donation page copy', 'Just in Clime', {
+      due: 'Due today',
+      tone: 'today',
+      why: 'Due today',
+      urgent: true,
+      health: 'soon',
+    }),
+  ];
+  const team = [
+    task('5b1e0c2a-0000-4000-8000-000000000003', 'Venue contract signed', 'SDSN15', {
+      assignees: ['Marc Dubois'],
+      why: 'Marc · 4 days, no change',
+      urgent: true,
+      health: 'risk',
+    }),
+    task('5b1e0c2a-0000-4000-8000-000000000004', 'Country profiles QA', 'SDG Index', {
+      assignees: ['Abigail Sachs'],
+      why: 'Abigail · due Fri',
+    }),
+  ];
+  const claude = [
+    task('5b1e0c2a-0000-4000-8000-000000000005', 'Fix the map legend on mobile', 'SDG Index', {
+      status: 'Assign to Claude',
+      assignees: [],
+      why: 'Claude is on it',
+    }),
+  ];
+  const all = [...you, ...team, ...claude].map((t) => ({ ...t, status: taskStatus[t.id] ?? t.status }));
+  const live = all.filter((t) => !/^(done|dropped|approved)$/i.test(t.status));
+  return {
+    projects: [
+      { id: 'p15', name: 'SDSN15', url: NOTION + 'p15', health: 'risk' as const },
+      { id: 'pjic', name: 'Just in Clime', url: NOTION + 'pjic', health: 'soon' as const },
+      { id: 'pidx', name: 'SDG Index', url: NOTION + 'pidx', health: 'ok' as const },
+    ],
+    you: live.filter((t) => you.some((x) => x.id === t.id) && t.status !== 'Assign to Claude'),
+    team: live.filter((t) => team.some((x) => x.id === t.id)),
+    claude: live.filter((t) => t.status === 'Assign to Claude'),
+  };
+}
+
+let madeBrief: MorningBrief | null = null;
+function mockBrief(): MorningBrief {
+  const range = (a: number, b: number) =>
+    `${new Date(a).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} – ${new Date(b).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+  return {
+    day: new Date().toISOString().slice(0, 10),
+    madeAt: Date.now(),
+    dateLine: new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }),
+    headline: 'Meetings bookend the day, Ruben, and the middle is yours.',
+    acts: [],
+    needs: [
+      {
+        title: 'Two times for the DNS handover',
+        text: 'Isabela asked in email yesterday for two slots early next week to hand over the domain.',
+        source: 'in email yesterday',
+        ref: { type: 'thread', threadId: 't1', accountId: 'a1' },
+        action: 'reply',
+      },
+      {
+        title: 'Sign-off on the country profiles',
+        text: 'Jeffrey needs your final call in the profiles thread before Monday 9:00.',
+        source: 'in the profiles thread',
+        ref: { type: 'thread', threadId: 't4', accountId: 'a1' },
+        action: 'reply',
+      },
+      {
+        title: 'Budget review agenda',
+        text: 'The SDSN budget review is on your calendar at 12:30 with no agenda yet.',
+        source: 'on your calendar',
+        ref: { type: 'event', eventId: 'budget', startMs: todayAt(12, 30), endMs: todayAt(13, 30), title: 'SDSN budget review' },
+        action: 'prep',
+      },
+    ],
+    resolved: [
+      {
+        title: 'Freeze moved to Dec 4',
+        text: 'Helen confirmed the new freeze date in the timeline thread this morning.',
+        source: 'in the timeline thread',
+        ref: { type: 'thread', threadId: 't2', accountId: 'a1' },
+      },
+    ],
+    today: [
+      { id: 'sync0', title: 'SDSN leadership sync', range: range(todayAt(9), todayAt(10)), startMs: todayAt(9) },
+      { id: 'budget', title: 'SDSN budget review', range: range(todayAt(12, 30), todayAt(13, 30)), startMs: todayAt(12, 30) },
+      { id: 'q1', title: 'Q1 planning', range: range(todayAt(17, 30), todayAt(18)), startMs: todayAt(17, 30) },
+    ],
+  };
+}
+
 let settings: SharedSettings = { ...DEFAULT_SETTINGS };
 let aiKey: AiKeyStatus = { set: true, hint: 'demo' };
 const listeners = new Set<() => void>();
@@ -678,6 +806,36 @@ export const mockApi: UnioxApi = {
     delay(
       'Three things are waiting on you: confirm the country list for Helen (due Tuesday), send Isabela two times for the DNS call, and give Jeffrey a final call on the retreat agenda before Monday 9:00.',
       600,
+    ),
+  async brief(make) {
+    if (make) madeBrief = mockBrief();
+    const moves = mockMoves();
+    return delay(
+      {
+        brief: madeBrief,
+        notion: {
+          state: 'ok' as const,
+          tasks: { urgent: moves.you.filter((t) => t.urgent), fresh: [], waiting: [] },
+          moves,
+        },
+      },
+      make ? 1600 : 200,
+    );
+  },
+  async setTaskStatus(id, status) {
+    taskStatus[id] = status;
+    return delay(undefined, 300);
+  },
+  nudgeDraft: (ids) =>
+    delay(
+      {
+        accountId: 'a1',
+        to: [{ name: 'Marc Dubois', email: 'marc@example.org' }],
+        missing: [],
+        subject: 'SDSN15: where things stand',
+        body: `Hi Marc,\n\nQuick check-in on ${ids.length === 1 ? 'the venue contract' : 'a few SDSN15 tasks'}: where does it stand, and is anything blocking it?\n\nThanks,\nRuben`,
+      },
+      900,
     ),
   aiKey: () => delay(aiKey),
   async setAiKey(key) {

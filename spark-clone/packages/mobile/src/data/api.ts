@@ -1,5 +1,8 @@
 import type {
   AssistantTurn,
+  BriefNotion,
+  MorningBrief,
+  NudgeDraft,
   ComposeDraft,
   FirstRead,
   GmailDraft,
@@ -122,6 +125,16 @@ export interface UnioxApi {
   firstRead(threadId: string): Promise<FirstRead>;
   rewrite(body: string, instruction: string): Promise<string>;
   assistant(history: AssistantTurn[]): Promise<string>;
+
+  /**
+   * The morning brief. `make` writes a new one (one AI call); otherwise
+   * today's saved brief, or null. Projects and tasks are always fresh.
+   */
+  brief(make: boolean): Promise<{ brief: MorningBrief | null; notion: BriefNotion }>;
+  /** Sets a Notion task's status (Assign to Claude, Done, or back after an Undo). */
+  setTaskStatus(taskId: string, status: string): Promise<void>;
+  /** A check-in email to the people holding these tasks. */
+  nudgeDraft(taskIds: string[]): Promise<NudgeDraft>;
 
   /** Whether this user has stored an Anthropic key; `hint` is its last 4 characters. */
   aiKey(): Promise<AiKeyStatus>;
