@@ -25,6 +25,23 @@ function parseAddrs(s: string): Address[] {
     .map((email) => ({ email }));
 }
 
+/** The `to` query parameter: a JSON list of {name?, email}; anything else gives no one. */
+function toParam(raw: string | null): Address[] {
+  if (!raw) return [];
+  try {
+    const list: unknown = JSON.parse(raw);
+    return Array.isArray(list)
+      ? list.flatMap((a) =>
+          a && typeof a.email === 'string' && a.email.includes('@')
+            ? [{ email: a.email, ...(typeof a.name === 'string' && a.name ? { name: a.name } : {}) }]
+            : [],
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 const QUICK = ['Shorter', 'Warmer', 'More formal', 'Fix grammar', 'Translate to Spanish'];
 
 export function Composer() {
@@ -42,18 +59,19 @@ export function Composer() {
   const replyId = q.get('reply') ?? q.get('forward');
   const forward = q.has('forward');
   const [ctx, setCtx] = useState<{ thread: MobileThread; messages: MobileMessage[] } | null>(null);
-  const [pickedAccount, setAccountId] = useState(kept?.accountId || '');
+  // `account`, `to` and `subject` prefill a new email (the brief's Nudge).
+  const [pickedAccount, setAccountId] = useState(kept?.accountId || q.get('account') || '');
   // Until one is picked, the first account; accounts can arrive after the
   // composer opened (slow start, offline boot).
   const accountId = pickedAccount || accounts[0]?.id || '';
-  const [to, setTo] = useState<Address[]>(kept?.to ?? []);
+  const [to, setTo] = useState<Address[]>(kept?.to ?? toParam(q.get('to')));
   const [cc, setCc] = useState<Address[]>(kept?.cc ?? []);
   const [bcc, setBcc] = useState<Address[]>(kept?.bcc ?? []);
   const [toInput, setToInput] = useState('');
   const [ccInput, setCcInput] = useState('');
   const [bccInput, setBccInput] = useState('');
   const [ccOpen, setCcOpen] = useState(!!kept && kept.cc.length + kept.bcc.length > 0);
-  const [subject, setSubject] = useState(kept?.subject ?? '');
+  const [subject, setSubject] = useState(kept?.subject ?? q.get('subject') ?? '');
   // `body` is the plain-text twin (AI, send check, text/plain part); `html`
   // is the formatted body, set only when there is formatting to keep.
   const [body, setBody] = useState(kept?.body ?? q.get('body') ?? '');

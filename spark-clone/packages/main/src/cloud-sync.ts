@@ -34,6 +34,8 @@ const DEFAULT_KEY = 'sb_publishable_pIMYF-U41806L0a6I3xcPg_LtRUBf3q';
 
 export const CLOUD_SYNC_KEY = 'cloudSync';
 const UI_PREFS_KEY = 'ui-prefs';
+/** Same key as the renderer's lib/brief/gather.ts BRIEF_SETTINGS_KEY. */
+const BRIEF_SETTINGS_KEY = 'briefSettings';
 const PREFS_EVERY_MS = 5 * 60_000;
 const PREFS_DEBOUNCE_MS = 2_000;
 
@@ -57,6 +59,12 @@ export interface CloudSyncDeps {
   setSetting(key: string, value: unknown): Promise<void>;
   /** Hand preferences changed on the phone to the open window; false if none is listening. */
   applyPrefs(prefs: Partial<DesktopSharedPrefs>): boolean;
+  /**
+   * Extras for the phone's morning brief, handed over with the accounts: the
+   * Notion token and the person's name on the board, so the phone can show
+   * projects and tasks. Optional; a failure here never blocks the link.
+   */
+  notion?(): Promise<{ token: string | null; me: string | null }>;
   fetch?: typeof fetch;
 }
 
@@ -208,10 +216,11 @@ export class CloudSync {
     });
     if (!grants.length) throw new Error('There is no Google account to share yet. Add one first.');
 
+    const extras = await this.briefExtras();
     const res = await this.fetch(`${this.url}/functions/v1/desktop-link`, {
       method: 'POST',
       headers: this.headers(),
-      body: JSON.stringify({ mode: 'link', accounts: grants }),
+      body: JSON.stringify({ mode: 'link', accounts: grants, ...extras }),
     });
     const body = (await res.json().catch(() => ({}))) as {
       email?: string;
@@ -232,6 +241,23 @@ export class CloudSync {
     this.session = { accessToken: tok.access_token, expiresAt: Date.now() + (tok.expires_in ?? 3600) * 1000 };
     this.status = { ...this.status, email: body.email, accounts: body.accounts, lastSyncAt: Date.now() };
     return this.session;
+  }
+
+  /** Notion token, board name and brief settings for the phone's brief; {} when there are none. */
+  private async briefExtras(): Promise<Record<string, unknown>> {
+    const out: Record<string, unknown> = {};
+    try {
+      const n = await this.deps.notion?.();
+      if (n) out['notion'] = { token: n.token ?? undefined, me: n.me ?? undefined };
+      const b = (await this.deps.getSetting(BRIEF_SETTINGS_KEY).catch(() => null)) as Record<string, unknown> | null;
+      if (b && typeof b === 'object') {
+        const pick = (k: string) => (typeof b[k] === 'string' && b[k] ? b[k] : undefined);
+        out['brief'] = { language: pick('language'), role: pick('role'), timeZone: pick('timeZone') };
+      }
+    } catch {
+      // The brief is an extra: link the mail regardless.
+    }
+    return out;
   }
 
   /** Two-way sync of the shared view preferences. */

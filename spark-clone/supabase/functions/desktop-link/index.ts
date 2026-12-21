@@ -14,6 +14,9 @@ import { ACCOUNT_COLORS, signInUser } from '../_shared/users.ts';
  *       mailboxes it already controls. Proving a mailbox that belongs to a
  *       user signs the desktop in as that user, exactly like Google sign-in
  *       on the phone. Grants are stored server-only and never returned.
+ *       Optional extras for the phone's morning brief, kept server-only:
+ *       notion:{token, me} (token sealed; an absent token clears the stored one)
+ *       and brief:{language, role, timeZone}.
  *  POST {mode:'unlink'} + JWT -> removes the accounts the desktop handed over.
  */
 
@@ -59,6 +62,27 @@ async function prove(g: Grant): Promise<Proven> {
     accessToken: t.access_token,
     expiresAt: new Date(Date.now() + t.expires_in * 1000).toISOString(),
   };
+}
+
+/** Stores the Notion token and brief settings the desktop sent, for the phone's brief. */
+async function handOver(db: ReturnType<typeof admin>, userId: string, body: Record<string, unknown>) {
+  const n = (body.notion ?? {}) as Record<string, unknown>;
+  const b = (body.brief ?? {}) as Record<string, unknown>;
+  const settings: Record<string, string> = {};
+  for (const k of ['language', 'role', 'timeZone']) if (str(b[k], 80)) settings[k] = (b[k] as string).trim();
+  try {
+    const { error } = await db.from('desktop_handover').upsert({
+      user_id: userId,
+      notion_token: str(n.token, 400) ? await seal(n.token as string) : null,
+      notion_me: str(n.me, 200) ? (n.me as string).trim() : null,
+      brief_settings: settings,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) throw new Error(error.message);
+  } catch (e) {
+    // The brief is an extra: never fail the mail link over it.
+    console.error('desktop-link handover', e);
+  }
 }
 
 Deno.serve(async (req) => {
@@ -170,6 +194,8 @@ Deno.serve(async (req) => {
       results.push({ email: p.email, ok: false, error: (e as Error).message.slice(0, 160) });
     }
   }
+
+  await handOver(db, userId, body);
 
   const { data: user } = await db.auth.admin.getUserById(userId);
   const email = user.user?.email;

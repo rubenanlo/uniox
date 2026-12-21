@@ -63,6 +63,18 @@ describe('CloudSync', () => {
     expect(JSON.stringify(h.calls)).not.toContain('pw');
   });
 
+  it("hands over the Notion token and brief settings for the phone's brief", async () => {
+    const h = harness(null);
+    h.settings.set('briefSettings', { language: 'English', role: 'Engineering', timeZone: 'Europe/Paris' });
+    (h.sync as unknown as { deps: CloudSyncDeps }).deps.notion = async () => ({ token: 'ntn_1', me: 'Ruben' });
+    await h.sync.enable();
+    const link = h.calls.find((c) => c.url.endsWith('desktop-link'))!;
+    expect(link.body).toMatchObject({
+      notion: { token: 'ntn_1', me: 'Ruben' },
+      brief: { language: 'English', role: 'Engineering', timeZone: 'Europe/Paris' },
+    });
+  });
+
   it('first sync pushes the desktop preferences, keeping other phone settings', async () => {
     const h = harness({ notifyMode: 'all', theme: 'light' });
     await h.sync.enable();

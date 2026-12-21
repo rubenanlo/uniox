@@ -242,3 +242,89 @@ export interface GmailDraftFull {
   text: string;
   html: string | null;
 }
+
+/* ───────────── Morning brief (Home › Brief me) ───────────── */
+
+/** Where a brief item lives: a mail thread or a calendar event. */
+export type BriefRef =
+  | { type: 'thread'; threadId: string; accountId: string }
+  | { type: 'event'; eventId: string; startMs: number; endMs: number; title: string };
+
+export interface BriefItem {
+  title: string;
+  /** One sentence; `source` occurs in it once. */
+  text: string;
+  source: string;
+  ref: BriefRef;
+  /** reply: draft a reply; nudge: follow up your own unanswered ask; prep: open the meeting. */
+  action?: 'open' | 'reply' | 'prep' | 'nudge';
+}
+
+/** The mail and calendar part, made on the server like the Mac's brief. */
+export interface MorningBrief {
+  day: string;
+  madeAt: number;
+  dateLine: string;
+  headline: string;
+  acts: { range: string; text: string }[];
+  needs: BriefItem[];
+  resolved: BriefItem[];
+  /** Today's timed meetings. */
+  today: { id: string; title: string; range: string; startMs: number }[];
+}
+
+export type Health = 'risk' | 'soon' | 'ok';
+
+/** A Notion task as the brief shows it. */
+export interface BriefTask {
+  id: string;
+  url: string;
+  title: string;
+  status: string;
+  project: string;
+  /** "2 days late", "Due today", "Due Fri" or "". */
+  due: string;
+  tone: 'late' | 'today' | 'soon' | 'later' | null;
+  high: boolean;
+  requestedBy: string | null;
+  /** Who holds it; empty: nobody (yours). */
+  assignees: string[];
+}
+
+/** A task under Projects, sorted by whose move it is. */
+export interface MoveTask extends BriefTask {
+  health: Health;
+  /** Why it is here, in a few words. */
+  why: string;
+  /** Drawn in red: late, due today, untouched for days. */
+  urgent: boolean;
+}
+
+export interface BriefMoves {
+  projects: { id: string; name: string; url: string; health: Health }[];
+  you: MoveTask[];
+  team: MoveTask[];
+  claude: MoveTask[];
+}
+
+export interface BriefTasks {
+  urgent: BriefTask[];
+  fresh: BriefTask[];
+  waiting: { project: string; people: string[]; tasks: BriefTask[] }[];
+}
+
+/** Projects and tasks, read fresh from Notion; `none` until the Mac hands Notion over. */
+export type BriefNotion =
+  | { state: 'none' }
+  | { state: 'error'; error: string }
+  | { state: 'ok'; tasks: BriefTasks; moves: BriefMoves | null };
+
+/** A written check-in email for the people holding some tasks. */
+export interface NudgeDraft {
+  accountId: string;
+  to: { name?: string; email: string }[];
+  /** Names with no address found in mail. */
+  missing: string[];
+  subject: string;
+  body: string;
+}

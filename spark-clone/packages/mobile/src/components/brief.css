@@ -1,0 +1,86 @@
+/* Morning brief sheet (Home › Brief me, design D1 + D2b). Frosted like every AI surface. */
+.mb-wrap { z-index: 62; }
+.sheet.mb-sheet { background: var(--glass); height: calc(100% - var(--top-clear) - 10px); border-bottom: 0; }
+.mb-wrap.out .sheet { animation: mb-sink .26s cubic-bezier(.55,0,.75,.3) both; }
+.mb-wrap.out .scrim { animation: mb-fade-out .26s ease both; }
+@keyframes mb-sink { to { transform: translateY(100%); } }
+@keyframes mb-fade-out { to { opacity: 0; } }
+
+.mb-top { display: flex; align-items: center; gap: 2px; padding: 4px 10px 0 20px; font-size: 13px; color: var(--muted); flex: none; }
+.mb-top > span { flex: 1; }
+.mb-refresh { min-height: 40px; padding: 0 10px; color: var(--accent); font-weight: 600; }
+.mb-refresh:disabled { opacity: .55; }
+.mb-x { width: 40px; height: 40px; display: grid; place-items: center; color: var(--muted); }
+.mb-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 20px 40px; overscroll-behavior: contain; scrollbar-width: none; }
+.mb-scroll::-webkit-scrollbar { display: none; }
+
+.mb-head { font-family: ui-serif, 'New York', Fraunces, Georgia, serif; font-size: 23px; line-height: 1.28; letter-spacing: -.01em; margin: 6px 0 16px;
+  animation: pop .4s cubic-bezier(.2,.8,.2,1) both; text-wrap: pretty; }
+.mb-err { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin: 10px 0 16px; font-size: 15px; color: var(--muted); }
+/* While the brief is written: three soft lines. */
+.mb-wait { display: flex; flex-direction: column; gap: 9px; margin: 10px 0 18px; }
+.mb-wait i { height: 18px; border-radius: 9px; background: linear-gradient(90deg, color-mix(in srgb, var(--ink) 8%, transparent) 25%, color-mix(in srgb, var(--ink) 16%, transparent) 50%, color-mix(in srgb, var(--ink) 8%, transparent) 75%);
+  background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
+.mb-wait i.short { width: 62%; }
+
+.mb-sec { border-top: 1px solid var(--hair); }
+.mb-sh { display: flex; align-items: baseline; gap: 8px; width: 100%; min-height: 52px; padding: 12px 0; text-align: left; }
+.mb-st { font-family: ui-serif, 'New York', Fraunces, Georgia, serif; font-size: 21px; font-weight: 500; }
+.mb-sc { flex: 1; color: var(--muted); font-size: 14px; }
+.mb-chev { color: var(--faint); align-self: center; transition: transform .3s cubic-bezier(.2,.9,.3,1); }
+.mb-sh[aria-expanded='true'] .mb-chev { transform: rotate(180deg); }
+.mb-body { padding-bottom: 16px; animation: mb-unfold .4s cubic-bezier(.2,.9,.3,1.1) both; }
+@keyframes mb-unfold { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+.mb-empty { font-size: 14px; color: var(--muted); padding: 4px 0 8px; line-height: 1.45; }
+.mb-lbl { margin: 14px 0 2px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+
+.mb-item { padding: 8px 0 10px; }
+.mb-item + .mb-item { border-top: 1px solid color-mix(in srgb, var(--hair) 70%, transparent); }
+.mb-item p { margin: 3px 0 0; font-size: 14.5px; line-height: 1.45; color: var(--muted); }
+.mb-item.quiet .mb-tt { font-weight: 500; }
+.mb-tt { display: block; text-align: left; font-size: 15px; font-weight: 600; line-height: 1.3; color: var(--ink); }
+
+.mb-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.mb-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border-radius: 17px; font-size: 13px; font-weight: 600;
+  color: var(--ink); background: color-mix(in srgb, var(--surface) 60%, transparent); border: 1px solid color-mix(in oklch, var(--ink) 12%, transparent); }
+.mb-btn:active { transform: scale(.97); }
+.mb-btn:disabled { opacity: .55; }
+.mb-btn.pri { color: var(--on-accent); background: var(--accent); border-color: transparent; }
+.mb-btn.claude { border-color: color-mix(in oklab, var(--violet) 45%, transparent); }
+.orb { flex: none; width: 14px; height: 14px; border-radius: 50%; background: conic-gradient(var(--aqua), var(--azure), var(--violet), var(--aqua)); }
+.orb.big { width: 30px; height: 30px; border-radius: 9px; }
+
+.mb-act { margin: 0 0 8px; font-size: 14.5px; line-height: 1.45; color: var(--muted); }
+.mb-act b { color: var(--ink); font-weight: 600; }
+.mb-ev { display: flex; align-items: stretch; gap: 12px; width: 100%; padding: 7px 0; text-align: left; font-size: 15px; }
+.mb-ev i { width: 3px; border-radius: 2px; background: var(--azure); flex: none; }
+.mb-evt { flex: none; width: 104px; color: var(--muted); font-size: 13.5px; font-variant-numeric: tabular-nums; padding-top: 1px; }
+.mb-evn { flex: 1; min-width: 0; }
+
+/* Projects, D2b: chips, then tasks by whose move it is. */
+.mb-chips { display: flex; gap: 8px; overflow-x: auto; margin: 0 -20px; padding: 0 20px 4px; scrollbar-width: none; }
+.mb-chips::-webkit-scrollbar { display: none; }
+.mb-chip { flex: none; display: flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 99px; font-size: 13px;
+  background: color-mix(in srgb, var(--surface) 60%, transparent); border: 1px solid var(--hair); }
+.mb-chip span { color: var(--muted); }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #1f9a6b; vertical-align: 1px; }
+.dot.risk { background: var(--danger); }
+.dot.soon { background: var(--priority); }
+.mb-grp { margin-top: 16px; }
+.mb-gh { display: flex; align-items: baseline; gap: 8px; }
+.mb-gh b { font-size: 16px; }
+.mb-gh span { color: var(--muted); font-size: 13px; }
+
+.mb-task { display: flex; align-items: flex-start; gap: 11px; padding: 11px 0; border-top: 1px solid var(--hair); animation: pop .3s cubic-bezier(.2,.8,.2,1) both; }
+.mb-gh + .mb-task { margin-top: 6px; }
+.mb-task.cl { align-items: center; }
+.mb-task.done { align-items: center; min-height: 30px; color: var(--muted); font-size: 14px; }
+.mb-task.done > span { flex: 1; min-width: 0; }
+.mb-gone { text-decoration: line-through; }
+.mb-ini { flex: none; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; font-size: 13px; font-weight: 700; background: var(--accent-soft); color: var(--accent); }
+.mb-tx { flex: 1; min-width: 0; }
+.mb-why { font-size: 13px; margin-top: 2px; color: var(--muted); }
+.mb-why .hot { color: var(--danger); font-weight: 600; }
+.mb-why > span:first-child { font-weight: 600; }
+.mb-undo { flex: none; min-height: 36px; padding: 0 4px; color: var(--accent); font-weight: 600; font-size: 14px; }

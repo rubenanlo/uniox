@@ -1,46 +1,14 @@
-import { ArrowUp, ChevronRight, Search } from "lucide-react";
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
-import type { MobileEvent, MobileThread } from "../data/types";
+import { Search } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import type { MobileEvent } from "../data/types";
+import { MorningBrief } from "../components/MorningBrief";
 import { ParticleOrb } from "../components/ParticleOrb";
-import { AiMark, Avatar } from "../components/ui";
-import {
-  clock,
-  dayLabel,
-  displayName,
-  firstName,
-  greeting,
-  startOfDay,
-} from "../lib/format";
+import { firstName, greeting, startOfDay } from "../lib/format";
 import { go } from "../lib/router";
 import { openSearch } from "../lib/search";
 import { useStore } from "../lib/store";
 import { useNow } from "../lib/useNow";
 import "./home.css";
-
-type CardKind = "reply" | "plate" | "prep" | "news" | "chat";
-const CARDS: CardKind[] = ["reply", "plate", "prep", "news", "chat"];
-const TITLE: Record<CardKind, string> = {
-  reply: "Needs your reply",
-  plate: "On your plate",
-  prep: "Coming up",
-  news: "Today’s news",
-  chat: "Ask anything",
-};
-const CHAT_CHIPS = [
-  "When am I free this week?",
-  "Who has waited longest?",
-  "Draft my replies",
-];
-const askTo = (q: string) => `assistant?q=${encodeURIComponent(q)}`;
-const NEWS_Q = "assistant?q=What%20is%20new%20in%20my%20newsletters%3F";
 
 const DAY_MS = 86_400_000;
 
@@ -105,8 +73,6 @@ function usePullToSearch(enabled: boolean) {
     };
     const down = (e: PointerEvent) => {
       if (e.button !== 0 || g) return;
-      const t = e.target as Element;
-      if (t.closest(".hz-cards")) return;
       g = { id: e.pointerId, x: e.clientX, y: e.clientY, axis: null };
     };
     const move = (e: PointerEvent) => {
@@ -168,9 +134,9 @@ export function Home() {
   const nowMs = useNow();
   const now = useMemo(() => new Date(nowMs), [nowMs]);
   const [events, setEvents] = useState<MobileEvent[]>([]);
-  const [fanned, setFanned] = useState(false);
+  const [briefOpen, setBriefOpen] = useState(false);
   const active = useActive();
-  const { rootRef, bubbleRef } = usePullToSearch(!fanned);
+  const { rootRef, bubbleRef } = usePullToSearch(!briefOpen);
 
   useEffect(() => {
     const from = startOfDay(nowMs);
@@ -185,18 +151,6 @@ export function Home() {
         .sort((a, b) => a.lastMessageAt - b.lastMessageAt),
     [threads],
   );
-  const needsReply = useMemo(
-    () =>
-      priority
-        .filter((t) => t.unreadCount > 0)
-        .slice(-3)
-        .reverse(),
-    [priority],
-  );
-  const plate = priority
-    .filter((t) => t.pinned || t.unreadCount > 0)
-    .slice(-4)
-    .reverse();
   const today0 = startOfDay(nowMs);
   const todays = events.filter(
     (e) =>
@@ -206,9 +160,6 @@ export function Home() {
       e.startMs < today0 + DAY_MS,
   );
   const meetingsLeft = todays.filter((e) => e.startMs > nowMs).length;
-  const nextMeetings = events
-    .filter((e) => !e.allDay && !e.free && e.endMs > nowMs)
-    .slice(0, 3);
   const unread = priority.filter((t) => t.unreadCount > 0).length;
   // Same count as the Notifications screen's Unread tab.
   const alerts = threads.filter(
@@ -220,56 +171,11 @@ export function Home() {
     : (me?.email.split(/[.@]/)[0] ?? "there");
 
   const briefRef = useRef<HTMLButtonElement>(null);
-  const cardsRef = useRef<HTMLDivElement>(null);
-  const [slide, setSlide] = useState(0);
-  const [closing, setClosing] = useState(false);
-
-  // The pill's width follows its label (both labels sit in one grid cell).
-  const sizeBrief = (fold: boolean) => {
-    const btn = briefRef.current;
-    const lbl = btn?.querySelector<HTMLElement>(
-      fold ? ".lb-fold" : ".lb-brief",
-    );
-    if (!btn || !lbl) return;
-    btn.style.width = `${Math.ceil(9 + 22 + 8 + lbl.getBoundingClientRect().width + 15 + 2)}px`;
-  };
-  useLayoutEffect(() => sizeBrief(fanned), []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  /** One move: width eases, the labels cross over, the mark turns, a ring breathes out. */
-  const morph = (fold: boolean) => {
-    const btn = briefRef.current;
-    if (!btn) return;
-    sizeBrief(fold);
-    const inL = btn.querySelector<HTMLElement>(
-      fold ? ".lb-fold" : ".lb-brief",
-    )!;
-    const outL = btn.querySelector<HTMLElement>(
-      fold ? ".lb-brief" : ".lb-fold",
-    )!;
-    outL.classList.remove("in", "down");
-    outL.classList.add("up");
-    inL.classList.remove("up", "in");
-    inL.classList.add("down");
-    void inL.offsetWidth;
-    inL.classList.replace("down", "in");
-    window.setTimeout(() => {
-      if (!outL.classList.contains("up")) return;
-      outL.classList.add("notrans");
-      outL.classList.replace("up", "down");
-      void outL.offsetWidth;
-      outL.classList.remove("notrans");
-    }, 420);
+  /** Brief me: a ring breathes out of the pill and the brief sheet rises. */
+  const openBrief = () => {
+    setBriefOpen(true);
     if (reduceMotion()) return;
-    btn
-      .querySelector(".ai-mark")
-      ?.animate(
-        [
-          { transform: "rotate(0)" },
-          { transform: `rotate(${fold ? 180 : -180}deg)` },
-        ],
-        { duration: 520, easing: "cubic-bezier(.2,.9,.3,1)" },
-      );
-    btn.animate(
+    briefRef.current?.animate(
       [
         {
           boxShadow:
@@ -284,175 +190,6 @@ export function Home() {
     );
   };
 
-  // Cards rise from just below their place and tilt upright, one after another;
-  // their rows follow. No blur or zoom, so it stays calm.
-  useLayoutEffect(() => {
-    if (!fanned || closing || reduceMotion()) return;
-    const cards = [...(cardsRef.current?.querySelectorAll(".hz-card") ?? [])];
-    cards.forEach((c, i) => {
-      c.animate(
-        [
-          {
-            transform: "perspective(700px) translateY(46px) rotateX(28deg)",
-            opacity: 0,
-          },
-          { opacity: 1, offset: 0.45 },
-          { transform: "none", opacity: 1 },
-        ],
-        {
-          duration: 640,
-          delay: i * 70,
-          easing: "cubic-bezier(.22,1,.36,1)",
-          fill: "backwards",
-        },
-      );
-      c.querySelectorAll(".hz-row, .hz-chat > *").forEach((r, j) =>
-        r.animate(
-          [
-            { opacity: 0, transform: "translateY(8px)" },
-            { opacity: 1, transform: "none" },
-          ],
-          {
-            duration: 420,
-            delay: i * 70 + 240 + j * 50,
-            easing: "cubic-bezier(.22,1,.36,1)",
-            fill: "backwards",
-          },
-        ),
-      );
-    });
-  }, [fanned]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const openBrief = () => {
-    setFanned(true);
-    setSlide(0);
-    morph(true);
-  };
-  const foldBrief = () => {
-    if (!fanned || closing) return;
-    morph(false);
-    const cards = [...(cardsRef.current?.querySelectorAll(".hz-card") ?? [])];
-    if (reduceMotion() || !cards.length) {
-      setFanned(false);
-      return;
-    }
-    setClosing(true);
-    cards.forEach((c, i) => {
-      c.animate(
-        [
-          { transform: "none", opacity: 1 },
-          {
-            transform: "perspective(700px) translateY(40px) rotateX(24deg)",
-            opacity: 0,
-          },
-        ],
-        {
-          duration: 360,
-          delay: (cards.length - 1 - i) * 40,
-          easing: "cubic-bezier(.55,0,.75,.3)",
-          fill: "forwards",
-        },
-      );
-    });
-    window.setTimeout(
-      () => {
-        setFanned(false);
-        setClosing(false);
-      },
-      360 + cards.length * 40,
-    );
-  };
-
-  const row = (
-    key: string,
-    lead: ReactNode,
-    title: string,
-    sub: string,
-    to: string,
-  ) => (
-    <button key={key} className="hz-row" onClick={() => go(to)}>
-      {lead}
-      <span className="tx">
-        <b>{title}</b>
-        <span>{sub}</span>
-      </span>
-      <ChevronRight size={16} color="var(--faint)" />
-    </button>
-  );
-  const threadRow = (t: MobileThread) =>
-    row(
-      t.id,
-      <Avatar who={t.lastFrom} size={30} />,
-      displayName(t.lastFrom),
-      t.subject,
-      `thread/${encodeURIComponent(t.id)}`,
-    );
-
-  const cardBody = (k: CardKind) => {
-    if (k === "reply")
-      return needsReply.length ? (
-        needsReply.map(threadRow)
-      ) : (
-        <div className="empty">You’re all caught up.</div>
-      );
-    if (k === "plate")
-      return plate.length ? (
-        plate.map(threadRow)
-      ) : (
-        <div className="empty">Nothing pinned or waiting.</div>
-      );
-    if (k === "prep")
-      return nextMeetings.length ? (
-        nextMeetings.map((e) =>
-          row(
-            e.id,
-            <span className="bar" style={{ background: e.color }} />,
-            e.title,
-            `${dayLabel(e.startMs)} · ${clock(e.startMs)}${e.attendees.length ? ` · ${e.attendees.length} guests` : ""}`,
-            `calendar?event=${encodeURIComponent(e.id)}`,
-          ),
-        )
-      ) : (
-        <div className="empty">Nothing else on the calendar.</div>
-      );
-    if (k === "chat")
-      return (
-        <div className="hz-chat">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const q = new FormData(e.currentTarget)
-                .get("q")
-                ?.toString()
-                .trim();
-              go(q ? askTo(q) : "assistant");
-            }}
-          >
-            <input
-              name="q"
-              placeholder="Ask about mail, people, your calendar…"
-              enterKeyHint="send"
-            />
-            <button type="submit" aria-label="Ask">
-              <ArrowUp size={16} />
-            </button>
-          </form>
-          {CHAT_CHIPS.map((q) => (
-            <button key={q} className="chip" onClick={() => go(askTo(q))}>
-              {q}
-            </button>
-          ))}
-        </div>
-      );
-    return row(
-      "news",
-      <AiMark size={30} />,
-      "What’s new in my newsletters?",
-      "Ask the assistant for today’s digest",
-      NEWS_Q,
-    );
-  };
-
   // The sun's place in the sky follows the day.
   const p = Math.min(1, Math.max(0, (hourOf(nowMs) - 7.5) / 12));
   const skyPos = {
@@ -462,19 +199,7 @@ export function Home() {
 
   return (
     <>
-      <div
-        ref={rootRef}
-        onClickCapture={(e) => {
-          // While the brief is open, a tap anywhere outside it only folds it.
-          if (!fanned) return;
-          const t = e.target as Element;
-          if (t.closest(".hz-cards, .hz-brief")) return;
-          e.stopPropagation();
-          e.preventDefault();
-          foldBrief();
-        }}
-        className={`hz ${fanned ? "fanned" : ""} ${active ? "" : "hz-idle"}`}
-      >
+      <div ref={rootRef} className={`hz ${active ? "" : "hz-idle"}`}>
         <div className="hz-sky" style={skyPos}>
           <i />
           <i />
@@ -544,60 +269,24 @@ export function Home() {
           </p>
         </div>
 
-        <div className="hz-mid">
-          {fanned && (
-            <>
-              <div
-                className="hz-cards"
-                ref={cardsRef}
-                onScroll={(e) =>
-                  setSlide(Math.round(e.currentTarget.scrollLeft / 310))
-                }
-              >
-                {CARDS.map((k) => (
-                  <div key={k} className="hz-card glass">
-                    <div className="hd">
-                      <AiMark />
-                      <b>{TITLE[k]}</b>
-                    </div>
-                    {cardBody(k)}
-                    <span className="sheen" aria-hidden />
-                  </div>
-                ))}
-              </div>
-              <div
-                className="hz-dots"
-                style={{ opacity: closing ? 0 : 1, transition: "opacity .2s" }}
-              >
-                {CARDS.map((k, i) => (
-                  <i key={k} className={i === slide ? "on" : ""} />
-                ))}
-              </div>
-            </>
-          )}
-        </div>
+        <div className="hz-mid" />
 
         <button
           ref={briefRef}
           className="hz-brief glass"
-          aria-label={fanned ? "Fold the brief" : "Brief me"}
-          onClick={fanned ? foldBrief : openBrief}
+          aria-label="Brief me"
+          aria-haspopup="dialog"
+          onClick={openBrief}
         >
           <ParticleOrb size={28} />
-          <span className="hz-lbs">
-            <span className={`hz-lb lb-brief ${fanned ? "down" : "in"}`}>
-              Brief me
-            </span>
-            <span className={`hz-lb lb-fold ${fanned ? "in" : "down"}`}>
-              Fold
-            </span>
-          </span>
+          <span>Brief me</span>
         </button>
       </div>
 
       <div className="hz-pull glass" ref={bubbleRef} aria-hidden>
         <Search size={20} />
       </div>
+      {briefOpen && <MorningBrief onClose={() => setBriefOpen(false)} />}
     </>
   );
 }
