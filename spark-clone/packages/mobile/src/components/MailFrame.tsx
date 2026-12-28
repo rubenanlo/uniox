@@ -11,8 +11,17 @@ import { useEffect, useMemo, useRef } from "react";
 
 const HEAD =
   "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src * data: blob:; style-src 'unsafe-inline' *; font-src * data:\">" +
-  '<base target="_blank">' +
-  "<style>html,body{height:auto!important;min-height:0!important}html{overflow:hidden!important;background:#fff;-webkit-text-size-adjust:100%}</style>";
+  '<base target="_blank">';
+
+// The frame is sized to its content, so html and body must be as tall as the
+// content, not as tall as the frame. Many newsletters (TLDR among them) set
+// `html, body { height: 100% !important }`; that made the measured height
+// equal the frame's own starting height (150px) and the email was cut off
+// right after its header. This sheet goes last in <head> and uses `:root` /
+// `html > body` so it outranks the email's own !important rules.
+const FIT =
+  '<style>html:root,html>body{height:auto!important;min-height:0!important;max-height:none!important}' +
+  'html:root{overflow:hidden!important;background:#fff;-webkit-text-size-adjust:100%}</style>';
 
 export function frameDoc(html: string): string {
   const clean = DOMPurify.sanitize(html, {
@@ -32,9 +41,13 @@ export function frameDoc(html: string): string {
     ],
     ADD_ATTR: ["target"],
   });
-  return /<head[^>]*>/i.test(clean)
-    ? clean.replace(/<head[^>]*>/i, (h) => h + HEAD)
-    : `<!doctype html><html><head>${HEAD}</head><body>${clean}</body></html>`;
+  if (!/<head[^>]*>/i.test(clean)) {
+    return `<!doctype html><html><head>${HEAD}${FIT}</head><body>${clean}</body></html>`;
+  }
+  const withHead = clean.replace(/<head[^>]*>/i, (h) => h + HEAD);
+  return /<\/head>/i.test(withHead)
+    ? withHead.replace(/<\/head>/i, FIT + '</head>')
+    : withHead.replace(/<head[^>]*>/i, (h) => h + FIT);
 }
 
 export function MailFrame({ html }: { html: string }) {
