@@ -440,10 +440,12 @@ async function inviteFor(db: SupabaseClient, acct: AccountRow, ics: string) {
   };
 }
 
-type NotifySettings = {
+export type NotifySettings = {
   pushEnabled?: boolean;
   notifyMode?: 'all' | 'priority';
   notifyInvites?: boolean;
+  /** Push before meetings, at the times set on the Google Calendar event. */
+  notifyMeetings?: boolean;
   notifyLevels?: Record<string, 'all' | 'priority' | 'off'>;
   timeZone?: string;
 };
@@ -540,10 +542,22 @@ interface GEvent {
   organizer?: { email: string; displayName?: string; self?: boolean };
   transparency?: string;
   eventType?: string;
+  reminders?: { useDefault?: boolean; overrides?: GReminder[] };
+}
+type GReminder = { method: string; minutes: number };
+
+/**
+ * Minutes before start of the event's pop-up notifications, as Google would
+ * fire them: its own overrides, or the calendar's defaults when it uses those.
+ * Email reminders are Google's to send, so they are left out.
+ */
+export function popupMinutes(e: Pick<GEvent, 'reminders'>, calDefaults: GReminder[] = []): number[] {
+  const list = e.reminders?.useDefault === false ? (e.reminders.overrides ?? []) : calDefaults;
+  return [...new Set(list.filter((r) => r.method === 'popup' && r.minutes >= 0).map((r) => r.minutes))].sort((a, b) => a - b);
 }
 
 export async function syncCalendar(db: SupabaseClient, token: string, acct: AccountRow) {
-  const cals = await gfetch<{ items: { id: string; summary: string; backgroundColor?: string; selected?: boolean; primary?: boolean; accessRole: string }[] }>(
+  const cals = await gfetch<{ items: { id: string; summary: string; backgroundColor?: string; selected?: boolean; primary?: boolean; accessRole: string; defaultReminders?: GReminder[] }[] }>(
     token,
     `${CAL}/users/me/calendarList?minAccessRole=reader`,
   );
@@ -593,6 +607,8 @@ export async function syncCalendar(db: SupabaseClient, token: string, acct: Acco
           organizer: e.organizer ? { email: e.organizer.email, ...(e.organizer.displayName ? { name: e.organizer.displayName } : {}) } : null,
           my_answer: self?.responseStatus ?? (e.organizer?.self ? 'accepted' : null),
           free: e.transparency === 'transparent' || e.eventType === 'focusTime',
+          // Google has no default notifications for all-day events in this API.
+          reminders: allDay ? [] : popupMinutes(e, cal.defaultReminders),
         });
       }
       pageToken = res.nextPageToken;
