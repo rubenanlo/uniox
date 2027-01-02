@@ -3,6 +3,7 @@ import { accessToken } from '../_shared/google.ts';
 import { json, preflight } from '../_shared/cors.ts';
 import { type AccountRow, syncAccount, syncThread } from '../_shared/mailsync.ts';
 import { pushToUser } from '../_shared/push.ts';
+import { sendMeetingReminders } from '../_shared/reminders.ts';
 
 /**
  * Runs a sync pass. Two callers:
@@ -72,5 +73,8 @@ Deno.serve(async (req) => {
   if (error) return json({ error: error.message }, 500);
 
   const results = await Promise.all((data as AccountRow[]).map((a) => syncAccount(db, a)));
-  return json({ accounts: results.length, newMail: results.reduce((n, r) => n + r.newMail, 0) });
+  // Meeting reminders at the times set on each Google Calendar event.
+  const users = [...new Set((data as AccountRow[]).map((a) => a.user_id))];
+  const reminders = await sendMeetingReminders(db, users).catch((e) => (console.error(e), 0));
+  return json({ accounts: results.length, newMail: results.reduce((n, r) => n + r.newMail, 0), reminders });
 });

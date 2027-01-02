@@ -159,6 +159,8 @@ export interface SharedSettings {
   notifyMode: NotifyMode;
   /** Push new calendar invites whatever notifyMode says. */
   notifyInvites: boolean;
+  /** Push before meetings, at the notification times set on the Google Calendar event. */
+  notifyMeetings: boolean;
   /** Level per account id; an account without one follows notifyMode. */
   notifyLevels: Record<string, NotifyLevel>;
   aiFirstRead: boolean;
@@ -174,6 +176,7 @@ export const DEFAULT_SETTINGS: SharedSettings = {
   pushEnabled: true,
   notifyMode: 'priority',
   notifyInvites: true,
+  notifyMeetings: true,
   notifyLevels: {},
   aiFirstRead: true,
   signatures: {},

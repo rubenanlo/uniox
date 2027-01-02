@@ -1,4 +1,5 @@
 import {
+  AlarmClock,
   Bell,
   CalendarDays,
   ChevronLeft,
@@ -407,6 +408,22 @@ function Notifications() {
             on={settings.notifyInvites}
             onChange={(v) => void saveSettings({ notifyInvites: v })}
             label="Calendar invites"
+          />
+        </div>
+        <div className="gi">
+          <span className="sq" style={{ background: '#ff9500' }}>
+            <AlarmClock size={17} />
+          </span>
+          <div className="grow">
+            <div>Meeting reminders</div>
+            <div className="muted" style={{ fontSize: 12.5 }}>
+              At the times set on each Google Calendar event
+            </div>
+          </div>
+          <Toggle
+            on={settings.notifyMeetings}
+            onChange={(v) => void saveSettings({ notifyMeetings: v })}
+            label="Meeting reminders"
           />
         </div>
         {!isStandalone() && (
